@@ -7,9 +7,13 @@
   - 1レースの購入額が 10,000 円を超えていないこと
   - 「通算」節の合計・収支・回収率が、行の合計と一致すること（通算の記載がある場合）
 - 記事（content/races/*.md）:
-  - 「## 買い目」節がある記事は、各ブロックの「金額：N円」の合計が
-    「合計：N円」と一致すること
-  - 合計が 10,000 円を超えていないこと
+  - 「## Muse の予想」「## Claude の予想」の節があり、それぞれに「### 買い目」が1つあること
+  - 買い目の「金額：N円」の合計が「合計：N円」と一致し、AI ごとの合計が 10,000 円以下であること
+    （「買い目：未着」と書いた節は飛ばす）
+  - 「買い目」を含む見出しが、AI 節の中の「### 買い目」以外に無いこと
+  - 「## 結果」「## 2つの予想の違い」の節があること
+  - レース後（「## 結果」が「（発走前）」でない）の記事は、AI ごとの合計が、
+    ledger.md のその AI の表で、記事のファイル名と同じ日付の行の購入額と一致すること
 
 使い方: python3 scripts/check_amounts.py [リポジトリのルート]
 終了コード: 0=合格, 1=不合格
@@ -174,7 +178,7 @@ def is_pre_race(text):
     return h2_sections(text).get(RESULT, "").strip() == PRE_RACE
 
 
-def check_article(path):
+def check_article(path, ledger):
     text = path.read_text(encoding="utf-8")
     h2 = h2_sections(text)
     sections = ai_sections(text)
@@ -196,6 +200,24 @@ def check_article(path):
     for name in (RESULT, DIFF):
         if name not in h2:
             errors.append(f"{path.name}: 「## {name}」の節がありません")
+    if not is_pre_race(text):
+        check_against_ledger(path, sections, ledger)
+
+
+def check_against_ledger(path, sections, ledger):
+    """レース後の記事の AI ごとの合計を、収支表の同じ日付の行の購入額と突き合わせる。"""
+    date = path.name[:10]
+    for ai, section in sections.items():
+        total = bet_total(section)
+        if total is None:
+            continue
+        rows = [r for r in ledger.get(ai, []) if r["date"] == date]
+        if not rows:
+            errors.append(f"{path.name}: レース後の記事ですが、収支表の {ai} の表に {date} の行がありません"
+                          "（結果と収支の行は同じ PR で入れる）")
+        elif rows[0]["invest"] != total:
+            errors.append(f"{path.name}: {ai} の買い目合計 {total:,}円 が、"
+                          f"収支表の {date} の購入額 {rows[0]['invest']:,}円 と合いません")
 
 
 def check_bets(path, ai, bets):
@@ -218,13 +240,15 @@ def check_bets(path, ai, bets):
 
 
 def main():
-    check_ledger(ROOT / "ledger.md")
+    ledger_path = ROOT / "ledger.md"
+    check_ledger(ledger_path)
+    ledger = ledger_rows(ledger_path) if ledger_path.exists() else {}
     races = ROOT / "content" / "races"
     if races.exists():
         for article in sorted(races.glob("*.md")):
             # _index.md などの一覧ページは記事ではない
             if not article.name.startswith("_"):
-                check_article(article)
+                check_article(article, ledger)
     if errors:
         print("金額の検査: 不合格")
         for e in errors:

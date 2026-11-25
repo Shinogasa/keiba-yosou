@@ -138,6 +138,11 @@ class TestPrivateFiles(CheckTestCase):
         self.sb.write("data/notes.yaml", "memo: MEMORY.md を見る")
         self.assertFails("check_private_files.py")
 
+    # 読み飛ばすのは直下のビルド出力 public/ だけ。content/public/ は配信される
+    def test_nested_public_dir_is_checked(self):
+        self.sb.write("content/public/x.md", "keiba-yosou-private")
+        self.assertFails("check_private_files.py")
+
     # 検査の規則そのものは対象外のまま
     def test_rules_in_scripts_and_workflows_are_ignored(self):
         self.sb.write(".github/workflows/x.yml", "# keiba-yosou-private")

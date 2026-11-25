@@ -105,6 +105,39 @@ class TestAmounts(CheckTestCase):
         self.assertFails("check_amounts.py")
 
 
+class TestLedgerPerAi(CheckTestCase):
+    """収支表は AI ごとの表に分け、累計と通算も表ごとに計算する。"""
+
+    CLAUDE_EMPTY = "|---|---|---|---:|---:|---:|---:|---|\n\n### 通算\n\n- 対象レース数：0（うち事前公開：0）\n- 購入額合計：0円\n- 払戻額合計：0円\n- 収支：0円"
+
+    def add_claude_row(self, cumulative="-5,200"):
+        row = f"| 2026-11-15 | エリザベス女王杯（京都・芝2200m） | なし | 5,200 | 0 | -5,200 | {cumulative} | x |"
+        self.sb.edit("ledger.md", self.CLAUDE_EMPTY,
+                     f"|---|---|---|---:|---:|---:|---:|---|\n{row}\n\n### 通算\n\n"
+                     "- 対象レース数：1（うち事前公開：0）\n- 購入額合計：5,200円\n- 払戻額合計：0円\n- 収支：-5,200円")
+
+    # Muse の累計 -10,600 と混ざらない
+    def test_cumulative_is_per_ai(self):
+        self.add_claude_row()
+        self.assertPasses("check_amounts.py")
+
+    def test_claude_cumulative_mismatch(self):
+        self.add_claude_row(cumulative="-15,800")
+        self.assertFails("check_amounts.py")
+
+    def test_empty_ai_table_passes(self):
+        self.assertPasses("check_amounts.py")
+
+    def test_ai_section_missing(self):
+        text = (self.sb.root / "ledger.md").read_text(encoding="utf-8")
+        self.sb.write("ledger.md", text[:text.index("## Claude")])
+        self.assertFails("check_amounts.py")
+
+    def test_per_ai_total_mismatch(self):
+        self.sb.edit("ledger.md", "- 購入額合計：10,600円", "- 購入額合計：10,700円")
+        self.assertFails("check_amounts.py")
+
+
 class TestDisclaimer(CheckTestCase):
     def test_footer_without_age_notice(self):
         self.sb.edit("layouts/_default/baseof.html", "20歳未満は馬券を購入できません。", "")

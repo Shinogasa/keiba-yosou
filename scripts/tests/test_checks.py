@@ -464,5 +464,107 @@ class TestUnderscoreArticle(CheckTestCase):
         self.assertPasses("check_amounts.py")
 
 
+class TestQuotes(CheckTestCase):
+    """引用の網（2026-11-25 ユーザーが決定）。警告を PR に注記するだけで、不合格にはしない。
+
+    - 他人の発言を示す言い回しが「」の外にある行（`## 出典` と `## 更新履歴` は除く）
+    - レース前の節（AI の節のうち「### レース後の振り返り」より前と、`## レース概要`）にある、
+      レース当日（記事のファイル名の日付）より後の日付
+    """
+
+    REASON = "自己テスト用の根拠。"
+
+    def warnings(self, ci=True):
+        code, out = self.sb.run("check_quotes.py", ci=ci)
+        self.assertEqual(code, 0, out)
+        return [line for line in out.splitlines() if line.startswith("::warning")], out
+
+    def line_of(self, rel, text):
+        lines = (self.sb.root / rel).read_text(encoding="utf-8").splitlines()
+        return next(i for i, line in enumerate(lines, 1) if text in line)
+
+    def test_clean_article_has_no_warning(self):
+        self.install_article("post")
+        self.assertEqual(self.warnings()[0], [])
+
+    def test_hearsay_outside_quotes_warns_with_line(self):
+        rel = self.install_article("post")
+        self.sb.edit(rel, self.REASON, "陣営のコメントでは状態が良いとのこと。")
+        found, out = self.warnings()
+        self.assertEqual(len(found), 1, out)
+        self.assertIn(f"file={rel},line={self.line_of(rel, '陣営のコメント')}", found[0])
+
+    def test_each_hearsay_phrase_warns(self):
+        rel = self.install_article("post")
+        for phrase in ("騎手は手応えが良いと話した。", "記者によると仕上がりは良い。",
+                       "好調という情報があった。", "関係者は自信を見せていた。",
+                       "厩舎のコメントは前向きだった。"):
+            with self.subTest(phrase=phrase):
+                self.sb.edit(rel, self.REASON, phrase)
+                self.assertEqual(len(self.warnings()[0]), 1, phrase)
+                self.sb.edit(rel, phrase, self.REASON)
+
+    def test_hearsay_inside_quotes_passes(self):
+        rel = self.install_article("post")
+        self.sb.edit(rel, self.REASON, "騎手は「手応えが良いと話していいくらい」と述べた（出典：テスト新聞、2026-11-14）。")
+        self.sb.edit(rel, self.REASON, "「陣営のコメントでは状態が良い」（出典：テスト新聞、2026-11-14）")
+        self.assertEqual(self.warnings()[0], [])
+
+    def test_hearsay_in_post_race_review_warns(self):
+        rel = self.install_article("post")
+        self.sb.edit(rel, "- 軸は来たが相手が外れた。", "- 騎手のコメントでは馬場に苦しんだ。")
+        self.assertEqual(len(self.warnings()[0]), 1)
+
+    def test_sources_and_changelog_are_skipped(self):
+        rel = self.install_article("post")
+        self.sb.edit(rel, "## 出典\n\n- テスト", "## 出典\n\n- テスト新聞：陣営のコメント（2026-11-20）")
+        self.sb.edit(rel, "- 2026-11-15 17:00 結果と振り返りを足した",
+                     "- 2026-11-15 17:00 結果と振り返りを足した\n- 2026-11-20 10:00 騎手コメント由来の1文を消した")
+        self.assertEqual(self.warnings()[0], [])
+
+    def test_late_date_in_reasoning_warns(self):
+        rel = self.install_article("post")
+        for date in ("2026-11-16", "2026/11/16", "2026年11月16日", "11月16日"):
+            with self.subTest(date=date):
+                sentence = f"前走の内容が良い（出典：テスト、{date}）。"
+                self.sb.edit(rel, self.REASON, sentence)
+                found, out = self.warnings()
+                self.assertEqual(len(found), 1, out)
+                self.assertIn(f"line={self.line_of(rel, '前走の内容')}", found[0])
+                self.sb.edit(rel, sentence, self.REASON)
+
+    def test_race_day_date_passes(self):
+        rel = self.install_article("post")
+        self.sb.edit(rel, self.REASON, "当日の馬場を見た（出典：テスト、2026-11-15）。")
+        self.assertEqual(self.warnings()[0], [])
+
+    def test_late_date_in_overview_warns(self):
+        rel = self.install_article("post")
+        self.sb.edit(rel, "（出典：テスト）\n\n## Muse", "（出典：テスト、2026-11-20）\n\n## Muse")
+        self.assertEqual(len(self.warnings()[0]), 1)
+
+    def test_late_date_after_race_sections_passes(self):
+        rel = self.install_article("post")
+        self.sb.edit(rel, "- 軸は来たが相手が外れた。", "- 2026-11-20 に見直した。")
+        self.sb.edit(rel, "（出典：テスト）\n\n## 2つの", "（出典：テスト、2026-11-16）\n\n## 2つの")
+        self.assertEqual(self.warnings()[0], [])
+
+    def test_undated_filename_warns(self):
+        self.install_article("post", name="test-race.md")
+        found, out = self.warnings()
+        self.assertEqual(len(found), 1, out)
+        self.assertIn("日付", found[0])
+
+    def test_local_run_prints_plain_warning(self):
+        rel = self.install_article("post")
+        self.sb.edit(rel, self.REASON, "陣営のコメントでは状態が良い。")
+        found, out = self.warnings(ci=False)
+        self.assertEqual(found, [])
+        self.assertIn("陣営のコメントでは状態が良い。", out)
+
+    def test_baseline_passes(self):
+        self.assertPasses("check_quotes.py")
+
+
 if __name__ == "__main__":
     unittest.main()

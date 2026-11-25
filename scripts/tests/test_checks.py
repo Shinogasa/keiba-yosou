@@ -431,5 +431,14 @@ class TestReviewFindings(CheckTestCase):
         self.assertNotIn("Traceback", out)
 
 
+class TestSandboxLedger(CheckTestCase):
+    """自己テストは本物の ledger.md に依存しない。本物に行が足されても壊れないよう、
+    Sandbox は fixtures/ledger.md（Muse 2行、Claude 0行）を使う。"""
+
+    def test_sandbox_uses_fixture_ledger(self):
+        self.assertEqual((self.sb.root / "ledger.md").read_text(encoding="utf-8"),
+                         (FIXTURES / "ledger.md").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

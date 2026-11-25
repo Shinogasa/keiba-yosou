@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """金額の検査（design-decisions 4.3）。
 
-- ledger.md（リポジトリ直下が正本）:
+- ledger.md（リポジトリ直下が正本）。表は AI ごと（`## Muse` と `## Claude`）に分かれ、
+  次の確かめは表ごとに行う。行が0件の表は合格:
   - 各行の収支が「払戻 - 購入額」と一致すること
   - 1レースの購入額が 10,000 円を超えていないこと
   - 「通算」節の合計・収支・回収率が、行の合計と一致すること（通算の記載がある場合）
@@ -18,6 +19,7 @@ import sys
 from pathlib import Path
 
 LIMIT = 10000
+AIS = ("Muse", "Claude")
 ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent
 errors = []
 
@@ -37,19 +39,28 @@ def num(cell):
         return None
 
 
-def check_ledger(path):
-    if not path.exists():
-        errors.append(f"ledger.md がありません: {path}")
-        return
-    lines = path.read_text(encoding="utf-8").splitlines()
+def h2_sections(text):
+    """`## 見出し` ごとに本文を分ける（`###` 以下は本文に含める）。見出し → 本文。"""
+    sections = {}
+    matches = list(re.finditer(r"^##(?!#)\s*(.+?)\s*$", text, re.M))
+    for i, m in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        sections[m.group(1)] = text[m.end():end]
+    return sections
+
+
+def parse_table(body):
+    """表の見出し行（購入額と払戻を含む）とデータ行を読む。
+
+    戻り値: (見出し行があったか, 行の辞書のリスト)。
+    行の辞書は date, label, invest, ret, profit, cum（読めない値は None）。
+    """
     header = None
-    total_invest = 0
-    total_return = 0
-    rows = 0
-    for line in lines:
+    rows = []
+    for line in body.splitlines():
         if not line.strip().startswith("|"):
             continue
-        cells = [c.strip() for c in line.strip().strip().strip("|").split("|")]
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if header is None:
             if any("購入額" in c or "投資" in c for c in cells) and any("払戻" in c for c in cells):
                 header = cells
@@ -60,43 +71,70 @@ def check_ledger(path):
         invest_key = next((k for k in d if "購入額" in k or "投資" in k), None)
         return_key = next((k for k in d if "払戻" in k), None)
         profit_key = next((k for k in d if k.strip() == "収支"), None)
-        if invest_key is None or return_key is None:
-            continue
+        cum_key = next((k for k in d if "累計" in k), None)
         invest, ret = num(d[invest_key]), num(d[return_key])
         if invest is None or ret is None:
             continue
-        rows += 1
-        label = cells[1] if len(cells) > 1 else f"行{rows}"
+        rows.append({
+            "date": cells[0],
+            "label": cells[1] if len(cells) > 1 else f"行{len(rows) + 1}",
+            "invest": invest,
+            "ret": ret,
+            "profit": num(d[profit_key]) if profit_key else None,
+            "cum": num(d[cum_key]) if cum_key else None,
+        })
+    return header is not None, rows
+
+
+def ledger_rows(path):
+    """AI 名 → その AI の表の行（parse_table の行の辞書）。節が無い AI は含めない。"""
+    sections = h2_sections(path.read_text(encoding="utf-8"))
+    return {ai: parse_table(sections[ai])[1] for ai in AIS if ai in sections}
+
+
+def check_ledger(path):
+    if not path.exists():
+        errors.append(f"ledger.md がありません: {path}")
+        return
+    sections = h2_sections(path.read_text(encoding="utf-8"))
+    for ai in AIS:
+        if ai not in sections:
+            errors.append(f"ledger: 「## {ai}」の節がありません")
+            continue
+        check_ledger_section(ai, sections[ai])
+
+
+def check_ledger_section(ai, body):
+    has_header, rows = parse_table(body)
+    if not has_header:
+        errors.append(f"ledger: {ai} の表の見出し行（購入額・払戻額）が読めません")
+        return
+    total_invest = 0
+    total_return = 0
+    for r in rows:
+        label = f"{ai} の {r['label']}"
+        invest, ret = r["invest"], r["ret"]
         if invest > LIMIT:
             errors.append(f"ledger: {label} の購入額 {invest:,}円 が上限 {LIMIT:,}円 を超えています")
-        if profit_key is not None:
-            profit = num(d[profit_key])
-            if profit is not None and profit != ret - invest:
-                errors.append(
-                    f"ledger: {label} の収支 {profit:,}円 が計算値 {ret - invest:,}円 と合いません")
+        if r["profit"] is not None and r["profit"] != ret - invest:
+            errors.append(
+                f"ledger: {label} の収支 {r['profit']:,}円 が計算値 {ret - invest:,}円 と合いません")
         total_invest += invest
         total_return += ret
-        cum_key = next((k for k in d if "累計" in k), None)
-        if cum_key is not None:
-            cum = num(d[cum_key])
-            if cum is not None and cum != total_return - total_invest:
-                errors.append(
-                    f"ledger: {label} の累計収支 {cum:,}円 が計算値 {total_return - total_invest:,}円 と合いません")
-    if rows == 0:
-        errors.append("ledger: 金額の行が1つも読めませんでした（表の形式を確認してください）")
-        return
-    text = "\n".join(lines)
+        if r["cum"] is not None and r["cum"] != total_return - total_invest:
+            errors.append(
+                f"ledger: {label} の累計収支 {r['cum']:,}円 が計算値 {total_return - total_invest:,}円 と合いません")
     for label, actual in (("購入額合計", total_invest), ("払戻額合計", total_return),
                           ("収支", total_return - total_invest)):
-        m = re.search(rf"{label}[:：]\s*(-?[\d,]+)\s*円", text)
+        m = re.search(rf"{label}[:：]\s*(-?[\d,]+)\s*円", body)
         if m and int(m.group(1).replace(",", "")) != actual:
             errors.append(
-                f"ledger: 通算の{label} {m.group(1)}円 が行の合計 {actual:,}円 と合いません")
-    m = re.search(r"回収率[:：]\s*([\d.]+)\s*%", text)
+                f"ledger: {ai} の通算の{label} {m.group(1)}円 が行の合計 {actual:,}円 と合いません")
+    m = re.search(r"回収率[:：]\s*([\d.]+)\s*%", body)
     if m and total_invest:
         expected = round(total_return / total_invest * 100, 1)
         if abs(float(m.group(1)) - expected) > 0.05 and abs(float(m.group(1)) - round(expected)) > 0.05:
-            errors.append(f"ledger: 通算の回収率 {m.group(1)}% が計算値 {expected}% と合いません")
+            errors.append(f"ledger: {ai} の通算の回収率 {m.group(1)}% が計算値 {expected}% と合いません")
 
 
 def check_article(path):

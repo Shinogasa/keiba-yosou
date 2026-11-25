@@ -1,0 +1,45 @@
+name: check
+
+# 検査だけを行うワークフロー。デプロイは keiba-yosou-infra 側にあり、
+# この検査が通ったときに infra 側から起動する（配線は infra 側で持つ）。
+# AWS の認証情報はこのリポジトリに置かない。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 金額の合計と上限
+        run: python3 scripts/check_amounts.py
+
+      - name: 免責
+        run: python3 scripts/check_disclaimer.py
+
+      - name: 非公開側ファイルの混入
+        run: python3 scripts/check_private_files.py
+
+      - name: 更新履歴
+        run: python3 scripts/check_changelog.py "${{ github.event.pull_request.base.sha || github.event.before }}"
+
+      - name: ハッシュと予想ファイルの順序（未実装）
+        run: python3 scripts/check_hash_order.py
+
+      - name: Hugo の用意
+        uses: peaceiris/actions-hugo@v3
+        with:
+          hugo-version: "0.152.2"
+
+      - name: サイトのビルド
+        run: hugo --destination public

@@ -37,6 +37,10 @@ class Sandbox:
         shutil.copytree(REPO, self.root, ignore=shutil.ignore_patterns(".git", "public", "tasks"))
         # 本物の ledger.md は運用で行が増える。テストは固定の fixture を使う
         shutil.copy(REPO / "scripts" / "tests" / "fixtures" / "ledger.md", self.root / "ledger.md")
+        # 本物の記事も運用で増える。テストは install_article で fixture の記事を置く
+        for article in (self.root / "content" / "races").glob("*.md"):
+            if not article.name.startswith("_"):
+                article.unlink()
         git(self.root, "init", "-q")
         git(self.root, "add", "-A")
         git(self.root, "commit", "-qm", "base")
@@ -436,6 +440,11 @@ class TestReviewFindings(CheckTestCase):
 class TestSandboxLedger(CheckTestCase):
     """自己テストは本物の ledger.md に依存しない。本物に行が足されても壊れないよう、
     Sandbox は fixtures/ledger.md（Muse 2行、Claude 0行）を使う。"""
+
+    # 本物の記事も運用で増える。テストは自分で fixture の記事を置くので、本物は写さない
+    def test_sandbox_has_no_real_articles(self):
+        races = self.sb.root / "content" / "races"
+        self.assertEqual(sorted(p.name for p in races.glob("*.md")) if races.exists() else [], [])
 
     def test_sandbox_uses_fixture_ledger(self):
         self.assertEqual((self.sb.root / "ledger.md").read_text(encoding="utf-8"),

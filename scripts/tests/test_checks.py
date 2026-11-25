@@ -35,6 +35,8 @@ class Sandbox:
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name) / "repo"
         shutil.copytree(REPO, self.root, ignore=shutil.ignore_patterns(".git", "public", "tasks"))
+        # 本物の ledger.md は運用で行が増える。テストは固定の fixture を使う
+        shutil.copy(REPO / "scripts" / "tests" / "fixtures" / "ledger.md", self.root / "ledger.md")
         git(self.root, "init", "-q")
         git(self.root, "add", "-A")
         git(self.root, "commit", "-qm", "base")

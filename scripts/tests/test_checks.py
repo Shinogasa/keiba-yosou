@@ -393,5 +393,43 @@ class TestTemplate(unittest.TestCase):
         self.assertNotIn("article-template", config)
 
 
+class TestReviewFindings(CheckTestCase):
+    """ブランチ全体のレビュー（2026-11-25）で見つかった抜け道。"""
+
+    NOTE = "（届く前は、上の買い目の代わりに「買い目：未着」とだけ書く）"
+
+    # C1: テンプレートの注記を残したまま金額を書くと、未着とみなされて素通りしていた
+    def test_template_note_left_with_amounts(self):
+        rel = self.install_article("post")
+        self.sb.edit(rel, "合計：5,200円", "合計：12,000円\n\n" + self.NOTE)
+        self.assertFails("check_amounts.py")
+
+    # C1: 未着のときに注記が残っていても、未着として通す
+    def test_pending_with_template_note(self):
+        rel = self.install_article("pre")
+        self.sb.edit(rel, "買い目：未着\n", "買い目：未着\n\n" + self.NOTE + "\n")
+        self.assertPasses("check_amounts.py")
+
+    # I1: front matter の YAML コメントは見出しではない
+    def test_front_matter_comment_is_not_heading(self):
+        rel = self.install_article("pre")
+        self.sb.edit(rel, "---\ntitle:", "---\n# 届く前の買い目は「買い目：未着」とだけ書く。\ntitle:")
+        self.assertPasses("check_amounts.py")
+
+    # M1: 行はあるのに金額が読めない行を、黙って通さない
+    def test_unreadable_ledger_row(self):
+        self.sb.edit("ledger.md", CLAUDE_EMPTY,
+                     "|---|---|---|---:|---:|---:|---:|---|\n| 2026-11-15 | t | なし | ¥15,200 | 0 | x | x | x |")
+        self.assertFails("check_amounts.py")
+
+    # M2: セルが足りない行はトレースバックではなく、検査のメッセージで落とす
+    def test_short_ledger_row(self):
+        self.sb.edit("ledger.md", CLAUDE_EMPTY,
+                     "|---|---|---|---:|---:|---:|---:|---|\n| 2026-11-15 | t | なし | 5,200 |")
+        code, out = self.sb.run("check_amounts.py")
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("Traceback", out)
+
+
 if __name__ == "__main__":
     unittest.main()

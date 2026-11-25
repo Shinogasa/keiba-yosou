@@ -56,11 +56,12 @@ def h2_sections(text):
 def parse_table(body):
     """表の見出し行（購入額と払戻を含む）とデータ行を読む。
 
-    戻り値: (見出し行があったか, 行の辞書のリスト)。
+    戻り値: (見出し行があったか, 行の辞書のリスト, 読めなかった行のリスト)。
     行の辞書は date, label, invest, ret, profit, cum（読めない値は None）。
     """
     header = None
     rows = []
+    bad = []
     for line in body.splitlines():
         if not line.strip().startswith("|"):
             continue
@@ -76,18 +77,21 @@ def parse_table(body):
         return_key = next((k for k in d if "払戻" in k), None)
         profit_key = next((k for k in d if k.strip() == "収支"), None)
         cum_key = next((k for k in d if "累計" in k), None)
-        invest, ret = num(d[invest_key]), num(d[return_key])
+        invest = num(d.get(invest_key, ""))
+        ret = num(d.get(return_key, ""))
         if invest is None or ret is None:
+            # 行はあるのに購入額か払戻額が読めない。素通りさせない
+            bad.append(line.strip())
             continue
         rows.append({
             "date": cells[0],
             "label": cells[1] if len(cells) > 1 else f"行{len(rows) + 1}",
             "invest": invest,
             "ret": ret,
-            "profit": num(d[profit_key]) if profit_key else None,
-            "cum": num(d[cum_key]) if cum_key else None,
+            "profit": num(d.get(profit_key, "")) if profit_key else None,
+            "cum": num(d.get(cum_key, "")) if cum_key else None,
         })
-    return header is not None, rows
+    return header is not None, rows, bad
 
 
 def ledger_rows(path):
@@ -109,10 +113,12 @@ def check_ledger(path):
 
 
 def check_ledger_section(ai, body):
-    has_header, rows = parse_table(body)
+    has_header, rows, bad = parse_table(body)
     if not has_header:
         errors.append(f"ledger: {ai} の表の見出し行（購入額・払戻額）が読めません")
         return
+    for line in bad:
+        errors.append(f"ledger: {ai} の表に、購入額か払戻額を数字として読めない行があります: {line}")
     total_invest = 0
     total_return = 0
     for r in rows:
@@ -164,10 +170,19 @@ def ai_sections(text):
     return {ai: h2[f"{ai} の予想"] for ai in AIS if f"{ai} の予想" in h2}
 
 
+AMOUNT = re.compile(r"金額[:：]\s*([\d,]+)\s*円")
+
+
+def is_pending(bets):
+    """未着とみなすのは、「買い目：未着」があり、金額の行が1つも無いときだけ。
+    テンプレートの注記にも「買い目：未着」の文字列があるため、金額の行があれば未着ではない。"""
+    return PENDING_BETS in bets and not AMOUNT.search(bets)
+
+
 def bet_total(section):
-    """AI 節の買い目の「合計」。「買い目：未着」や読めないときは None。"""
+    """AI 節の買い目の「合計」。未着や読めないときは None。"""
     bets = h3_sections(section).get("買い目")
-    if bets is None or PENDING_BETS in bets:
+    if bets is None or is_pending(bets):
         return None
     m = re.search(r"合計[:：]\s*([\d,]+)\s*円", bets)
     return int(m.group(1).replace(",", "")) if m else None
@@ -178,8 +193,14 @@ def is_pre_race(text):
     return h2_sections(text).get(RESULT, "").strip() == PRE_RACE
 
 
+def strip_front_matter(text):
+    """先頭の `---` で囲まれた front matter を除く（YAML コメントの `#` を見出しと数えないため）。"""
+    m = re.match(r"---\n.*?\n---\n", text, re.S)
+    return text[m.end():] if m else text
+
+
 def check_article(path, ledger):
-    text = path.read_text(encoding="utf-8")
+    text = strip_front_matter(path.read_text(encoding="utf-8"))
     h2 = h2_sections(text)
     sections = ai_sections(text)
     inside = 0
@@ -221,9 +242,9 @@ def check_against_ledger(path, sections, ledger):
 
 
 def check_bets(path, ai, bets):
-    if PENDING_BETS in bets:
+    if is_pending(bets):
         return
-    amounts = [int(x.replace(",", "")) for x in re.findall(r"金額[:：]\s*([\d,]+)\s*円", bets)]
+    amounts = [int(x.replace(",", "")) for x in AMOUNT.findall(bets)]
     total_m = re.search(r"合計[:：]\s*([\d,]+)\s*円", bets)
     if not amounts:
         errors.append(f"{path.name}: {ai} の買い目に「金額：N円」の行がありません（届く前なら「{PENDING_BETS}」と書く）")

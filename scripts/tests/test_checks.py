@@ -451,5 +451,18 @@ class TestSandboxLedger(CheckTestCase):
                          (FIXTURES / "ledger.md").read_text(encoding="utf-8"))
 
 
+class TestUnderscoreArticle(CheckTestCase):
+    """検査から外すのは一覧ページ _index.md だけ。名前が _ で始まるだけでは外さない。"""
+
+    def test_underscore_article_is_checked(self):
+        rel = self.install_article("post", name="_2026-11-15_test-race.md")
+        self.sb.edit(rel, "合計：5,200円", "合計：12,000円")
+        self.assertFails("check_amounts.py")
+
+    def test_index_page_is_skipped(self):
+        self.sb.write("content/races/_index.md", "---\ntitle: \"レース\"\n---\n")
+        self.assertPasses("check_amounts.py")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -267,8 +267,8 @@ def main():
     races = ROOT / "content" / "races"
     if races.exists():
         for article in sorted(races.glob("*.md")):
-            # _index.md などの一覧ページは記事ではない
-            if not article.name.startswith("_"):
+            # 一覧ページ _index.md だけは記事ではない。ほかの _ で始まる名前は外さない（検査の抜け道になる）
+            if article.name != "_index.md":
                 check_article(article, ledger)
     if errors:
         print("金額の検査: 不合格")

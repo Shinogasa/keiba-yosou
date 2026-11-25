@@ -37,6 +37,10 @@ class Sandbox:
         shutil.copytree(REPO, self.root, ignore=shutil.ignore_patterns(".git", "public", "tasks"))
         # 本物の ledger.md は運用で行が増える。テストは固定の fixture を使う
         shutil.copy(REPO / "scripts" / "tests" / "fixtures" / "ledger.md", self.root / "ledger.md")
+        # 本物の記事も運用で増える。テストは install_article で fixture の記事を置く
+        for article in (self.root / "content" / "races").glob("*.md"):
+            if not article.name.startswith("_"):
+                article.unlink()
         git(self.root, "init", "-q")
         git(self.root, "add", "-A")
         git(self.root, "commit", "-qm", "base")

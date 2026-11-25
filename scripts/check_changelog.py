@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def git(*args):
-    return subprocess.run(["git", "-C", str(ROOT), *args],
+    # core.quotePath=false: 非 ASCII のパスを引用符で囲ませない（囲まれると git show で読めない）
+    return subprocess.run(["git", "-C", str(ROOT), "-c", "core.quotePath=false", *args],
                           capture_output=True, text=True)
 
 
@@ -68,7 +69,10 @@ def main():
             continue
         old = git("show", f"{base}:{old_path}")
         new_path = ROOT / path
-        if old.returncode != 0 or not new_path.exists():
+        if old.returncode != 0:
+            errors.append(f"{path}: 基準の内容を読めないため検査できません")
+            continue
+        if not new_path.exists():
             continue
         old_count = section_lines(old.stdout)
         new_count = section_lines(new_path.read_text(encoding="utf-8"))

@@ -1,25 +1,37 @@
 name: check
 
-# 検査だけを行うワークフロー。デプロイは keiba-yosou-infra 側にあり、
-# この検査が通ったときに infra 側から起動する（配線は infra 側で持つ）。
-# AWS の認証情報はこのリポジトリに置かない。
+# 検査を行い、main への push で検査が通ったときだけ infra 側の deploy を起動する。
+# デプロイの本体（ビルド、AWS の認証、配信）は keiba-yosou-infra 側にある。
+# このリポジトリが持つのは、infra の deploy を起動するだけのトークンで、AWS の認証情報は置かない。
 
 on:
   push:
     branches: [main]
   pull_request:
 
+# GITHUB_TOKEN を最小権限に固定する。
+# 未指定だとリポジトリ設定の既定値（write を含みうる）が適用されるため明示する。
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # アクションは SHA で固定する。タグは付け替え可能なため、
+      # タグで参照すると、上流の侵害がそのままこのジョブでの任意コード実行になる。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+
+      # 検査そのものが、わざと壊した入力で落ちることを先に確かめる。
+      - name: 検査スクリプトの自己テスト
+        run: python3 -m unittest discover -s scripts/tests
 
       - name: 金額の合計と上限
         run: python3 scripts/check_amounts.py
@@ -30,16 +42,43 @@ jobs:
       - name: 非公開側ファイルの混入
         run: python3 scripts/check_private_files.py
 
+      # 値は ${{ }} で run に埋め込まず env 経由で渡す。
       - name: 更新履歴
-        run: python3 scripts/check_changelog.py "${{ github.event.pull_request.base.sha || github.event.before }}"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/check_changelog.py "${BASE_SHA}"
 
       - name: ハッシュと予想ファイルの順序（未実装）
         run: python3 scripts/check_hash_order.py
 
+      # 版は keiba-yosou-infra の deploy.yml と同じにする。
+      # infra 側の deploy は、この値と自分の値が一致しないと止まる。
       - name: Hugo の用意
-        uses: peaceiris/actions-hugo@v3
+        uses: peaceiris/actions-hugo@2752ce1d29631191ea3f27c23495fa06139a5b78 # v3.2.1
         with:
           hugo-version: "0.152.2"
 
       - name: サイトのビルド
         run: hugo --destination public
+
+  # 検査が通った main の push だけ、infra の deploy を起動する。
+  # PR では動かない。infra 側も、受け取った SHA が main の HEAD でなければ配信しない。
+  dispatch-deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      # トークンは fine-grained PAT。対象は keiba-yosou-infra だけ、権限は Actions: write だけ。
+      # repository_dispatch は Contents: write（infra への push）が要るので使わない（infra の ADR-0003）。
+      - name: infra の deploy を起動
+        env:
+          GH_TOKEN: ${{ secrets.INFRA_DEPLOY_DISPATCH_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::secret INFRA_DEPLOY_DISPATCH_TOKEN がありません。配信されません。"
+            exit 1
+          fi
+          gh workflow run deploy.yml -R Shinogasa/keiba-yosou-infra --ref main -f sha="${SHA}"

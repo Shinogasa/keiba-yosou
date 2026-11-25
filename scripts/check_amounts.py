@@ -137,29 +137,84 @@ def check_ledger_section(ai, body):
             errors.append(f"ledger: {ai} の通算の回収率 {m.group(1)}% が計算値 {expected}% と合いません")
 
 
+PENDING_BETS = "買い目：未着"
+PRE_RACE = "（発走前）"
+RESULT = "結果"
+DIFF = "2つの予想の違い"
+BETS_H3 = re.compile(r"^###(?!#)\s*買い目\s*$", re.M)
+
+
+def h3_sections(body):
+    """`### 見出し` ごとに本文を分ける。見出し → 本文。"""
+    sections = {}
+    matches = list(re.finditer(r"^###(?!#)\s*(.+?)\s*$", body, re.M))
+    for i, m in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(body)
+        sections[m.group(1)] = body[m.end():end]
+    return sections
+
+
+def ai_sections(text):
+    """AI 名 → `## <AI> の予想` 節の本文。節が無い AI は含めない。"""
+    h2 = h2_sections(text)
+    return {ai: h2[f"{ai} の予想"] for ai in AIS if f"{ai} の予想" in h2}
+
+
+def bet_total(section):
+    """AI 節の買い目の「合計」。「買い目：未着」や読めないときは None。"""
+    bets = h3_sections(section).get("買い目")
+    if bets is None or PENDING_BETS in bets:
+        return None
+    m = re.search(r"合計[:：]\s*([\d,]+)\s*円", bets)
+    return int(m.group(1).replace(",", "")) if m else None
+
+
+def is_pre_race(text):
+    """`## 結果` の中身が「（発走前）」だけなら発走前。"""
+    return h2_sections(text).get(RESULT, "").strip() == PRE_RACE
+
+
 def check_article(path):
     text = path.read_text(encoding="utf-8")
-    m = re.search(r"^##\s*買い目\s*$", text, re.M)
-    if not m:
+    h2 = h2_sections(text)
+    sections = ai_sections(text)
+    inside = 0
+    for ai in AIS:
+        if ai not in sections:
+            errors.append(f"{path.name}: 「## {ai} の予想」の節がありません")
+            continue
+        n = len(BETS_H3.findall(sections[ai]))
+        inside += n
+        if n != 1:
+            errors.append(f"{path.name}: {ai} の節に「### 買い目」がちょうど1つありません（{n}個）")
+            continue
+        check_bets(path, ai, h3_sections(sections[ai])["買い目"])
+    # 「買い目」を含む見出しは、AI 節の中の「### 買い目」だけ。ほかは素通りさせない
+    bet_headings = re.findall(r"^#{1,6}[^\n]*買い目[^\n]*$", text, re.M)
+    if len(bet_headings) != inside:
+        errors.append(f"{path.name}: AI の節の外に「買い目」を含む見出しがあります: {bet_headings}")
+    for name in (RESULT, DIFF):
+        if name not in h2:
+            errors.append(f"{path.name}: 「## {name}」の節がありません")
+
+
+def check_bets(path, ai, bets):
+    if PENDING_BETS in bets:
         return
-    section = text[m.end():]
-    next_h2 = re.search(r"^##\s", section, re.M)
-    if next_h2:
-        section = section[:next_h2.start()]
-    amounts = [int(x.replace(",", "")) for x in re.findall(r"金額[:：]\s*([\d,]+)\s*円", section)]
-    total_m = re.search(r"合計[:：]\s*([\d,]+)\s*円", section)
+    amounts = [int(x.replace(",", "")) for x in re.findall(r"金額[:：]\s*([\d,]+)\s*円", bets)]
+    total_m = re.search(r"合計[:：]\s*([\d,]+)\s*円", bets)
     if not amounts:
-        errors.append(f"{path.name}: 買い目節に「金額：N円」の行がありません")
+        errors.append(f"{path.name}: {ai} の買い目に「金額：N円」の行がありません（届く前なら「{PENDING_BETS}」と書く）")
         return
     if total_m is None:
-        errors.append(f"{path.name}: 買い目節に「合計：N円」の行がありません")
+        errors.append(f"{path.name}: {ai} の買い目に「合計：N円」の行がありません")
         return
     total = int(total_m.group(1).replace(",", ""))
     if sum(amounts) != total:
         errors.append(
-            f"{path.name}: 買い目の金額の合計 {sum(amounts):,}円 が合計欄 {total:,}円 と合いません")
+            f"{path.name}: {ai} の買い目の金額の合計 {sum(amounts):,}円 が合計欄 {total:,}円 と合いません")
     if total > LIMIT:
-        errors.append(f"{path.name}: 買い目合計 {total:,}円 が上限 {LIMIT:,}円 を超えています")
+        errors.append(f"{path.name}: {ai} の買い目合計 {total:,}円 が上限 {LIMIT:,}円 を超えています")
 
 
 def main():
@@ -167,7 +222,9 @@ def main():
     races = ROOT / "content" / "races"
     if races.exists():
         for article in sorted(races.glob("*.md")):
-            check_article(article)
+            # _index.md などの一覧ページは記事ではない
+            if not article.name.startswith("_"):
+                check_article(article)
     if errors:
         print("金額の検査: 不合格")
         for e in errors:

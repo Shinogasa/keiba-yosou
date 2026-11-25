@@ -358,5 +358,40 @@ class TestArticleLedger(CheckTestCase):
         self.assertPasses("check_amounts.py")
 
 
+def load_check_amounts():
+    """検査スクリプトの関数を使うために読み込む（main は走らない）。"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("check_amounts", REPO / "scripts" / "check_amounts.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class TestTemplate(unittest.TestCase):
+    """記事テンプレートは、2つの AI の節を同じ見出しで省略せずに持つ。"""
+
+    AI_H3 = ["### 印", "### 決め手", "### 根拠", "### 買い目", "### レース後の振り返り"]
+
+    def setUp(self):
+        self.text = (REPO / "article-template.md").read_text(encoding="utf-8")
+
+    def test_ai_sections_have_same_headings(self):
+        import re
+        sections = load_check_amounts().ai_sections(self.text)
+        self.assertEqual(sorted(sections), ["Claude", "Muse"])
+        for ai, body in sections.items():
+            with self.subTest(ai=ai):
+                self.assertEqual(re.findall(r"^### .+$", body, re.M), self.AI_H3)
+
+    def test_template_has_shared_sections(self):
+        import re
+        h2 = re.findall(r"^## (?!.+ の予想$).+$", self.text, re.M)
+        self.assertEqual(h2, ["## レース概要", "## 結果", "## 2つの予想の違い", "## 出典", "## 更新履歴"])
+
+    def test_template_is_not_a_page(self):
+        config = (REPO / "hugo.toml").read_text(encoding="utf-8")
+        self.assertNotIn("article-template", config)
+
+
 if __name__ == "__main__":
     unittest.main()

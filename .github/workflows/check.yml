@@ -42,6 +42,10 @@ jobs:
       - name: 非公開側ファイルの混入
         run: python3 scripts/check_private_files.py
 
+      # 警告を PR の画面に注記するだけで、落とさない（2026-11-25 ユーザーが決定）。
+      - name: 引用の網（警告だけ）
+        run: python3 scripts/check_quotes.py
+
       # 値は ${{ }} で run に埋め込まず env 経由で渡す。
       - name: 更新履歴
         env:

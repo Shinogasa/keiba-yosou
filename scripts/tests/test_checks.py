@@ -437,6 +437,11 @@ class TestSandboxLedger(CheckTestCase):
     """自己テストは本物の ledger.md に依存しない。本物に行が足されても壊れないよう、
     Sandbox は fixtures/ledger.md（Muse 2行、Claude 0行）を使う。"""
 
+    # 本物の記事も運用で増える。テストは自分で fixture の記事を置くので、本物は写さない
+    def test_sandbox_has_no_real_articles(self):
+        races = self.sb.root / "content" / "races"
+        self.assertEqual(sorted(p.name for p in races.glob("*.md")) if races.exists() else [], [])
+
     def test_sandbox_uses_fixture_ledger(self):
         self.assertEqual((self.sb.root / "ledger.md").read_text(encoding="utf-8"),
                          (FIXTURES / "ledger.md").read_text(encoding="utf-8"))

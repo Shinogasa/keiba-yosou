@@ -35,7 +35,9 @@ CONTENT_SKIP_PREFIXES = ("scripts/", ".github/")
 
 def walk(base):
     for p in sorted(base.rglob("*")):
-        if any(part in SKIP_DIRS for part in p.relative_to(ROOT).parts):
+        # 読み飛ばすのは直下の .git とビルド出力 public/ だけ。入れ子の public/ は配信されうる
+        parts = p.relative_to(ROOT).parts
+        if parts and parts[0] in SKIP_DIRS:
             continue
         yield p
 

@@ -192,6 +192,16 @@ class TestChangelog(CheckTestCase):
     def test_empty_base_warns_locally(self):
         self.assertPasses("check_changelog.py")
 
+    # 日本語のファイル名でも検査を飛ばさない（git は既定で非 ASCII のパスを引用符で囲む）
+    def test_non_ascii_filename_without_entry(self):
+        jp = "content/races/2026-12-27_有馬記念.md"
+        shutil.copy(self.sb.root / ARTICLE, self.sb.root / jp)
+        self.sb.commit("日本語名の記事を足す")
+        base = self.sb.head()
+        self.sb.edit(jp, "◎ | テスト馬エー", "◎ | テスト馬エース")
+        self.sb.commit()
+        self.assertFails("check_changelog.py", base)
+
     # 改名して中身を変えても、更新履歴を求める（U3）
     def test_rename_with_change_without_entry(self):
         base = self.sb.head()

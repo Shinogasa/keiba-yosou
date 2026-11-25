@@ -35,6 +35,8 @@ class Sandbox:
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name) / "repo"
         shutil.copytree(REPO, self.root, ignore=shutil.ignore_patterns(".git", "public", "tasks"))
+        # 本物の ledger.md は運用で行が増える。テストは固定の fixture を使う
+        shutil.copy(REPO / "scripts" / "tests" / "fixtures" / "ledger.md", self.root / "ledger.md")
         git(self.root, "init", "-q")
         git(self.root, "add", "-A")
         git(self.root, "commit", "-qm", "base")
@@ -429,6 +431,15 @@ class TestReviewFindings(CheckTestCase):
         code, out = self.sb.run("check_amounts.py")
         self.assertEqual(code, 1, out)
         self.assertNotIn("Traceback", out)
+
+
+class TestSandboxLedger(CheckTestCase):
+    """自己テストは本物の ledger.md に依存しない。本物に行が足されても壊れないよう、
+    Sandbox は fixtures/ledger.md（Muse 2行、Claude 0行）を使う。"""
+
+    def test_sandbox_uses_fixture_ledger(self):
+        self.assertEqual((self.sb.root / "ledger.md").read_text(encoding="utf-8"),
+                         (FIXTURES / "ledger.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

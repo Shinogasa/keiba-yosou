@@ -82,11 +82,3 @@ jobs:
             exit 1
           fi
           gh workflow run deploy.yml -R Shinogasa/keiba-yosou-infra --ref main -f sha="${SHA}"
-
-  # 一時的な確認用（needs が検査の失敗で止まるか）。確認後に戻す。
-  needs-probe:
-    needs: check
-    runs-on: ubuntu-latest
-    permissions: {}
-    steps:
-      - run: echo "check が通ったときだけ、このジョブは動く"

@@ -1,0 +1,206 @@
+"""検査スクリプトの自己テスト。
+
+検査は「落ちるべき入力で落ちる」ことが価値なので、わざと壊した入力で終了コードを確かめる。
+リポジトリをまるごと一時ディレクトリへ写し、写した先で壊して検査を走らせる。
+
+使い方: python3 -m unittest discover -s scripts/tests
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+ARTICLE = "content/races/2026-11-29_japan-cup.md"
+
+
+def git(root, *args):
+    return subprocess.run(
+        ["git", "-C", str(root), "-c", "user.name=test", "-c", "user.email=test@example.invalid", *args],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+
+
+class Sandbox:
+    """リポジトリの作業ツリーを写し、独立した git リポジトリにする。"""
+
+    def __init__(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name) / "repo"
+        shutil.copytree(REPO, self.root, ignore=shutil.ignore_patterns(".git", "public", "tasks"))
+        git(self.root, "init", "-q")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "base")
+
+    def close(self):
+        self._tmp.cleanup()
+
+    def head(self):
+        return git(self.root, "rev-parse", "HEAD")
+
+    def edit(self, rel, old, new):
+        p = self.root / rel
+        text = p.read_text(encoding="utf-8")
+        assert old in text, f"{rel} に {old!r} が無い"
+        p.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+    def write(self, rel, text):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+
+    def commit(self, msg="change"):
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", msg)
+
+    def run(self, script, *args, ci=False):
+        env = {k: v for k, v in os.environ.items() if k != "GITHUB_ACTIONS"}
+        if ci:
+            env["GITHUB_ACTIONS"] = "true"
+        r = subprocess.run(
+            [sys.executable, "-I", str(self.root / "scripts" / script), *args],
+            cwd=self.root, capture_output=True, text=True, env=env,
+        )
+        return r.returncode, r.stdout + r.stderr
+
+
+class CheckTestCase(unittest.TestCase):
+    def setUp(self):
+        self.sb = Sandbox()
+
+    def tearDown(self):
+        self.sb.close()
+
+    def assertFails(self, script, *args, ci=False):
+        code, out = self.sb.run(script, *args, ci=ci)
+        self.assertEqual(code, 1, out)
+
+    def assertPasses(self, script, *args, ci=False):
+        code, out = self.sb.run(script, *args, ci=ci)
+        self.assertEqual(code, 0, out)
+
+
+class TestBaseline(CheckTestCase):
+    def test_all_pass_on_clean_tree(self):
+        for script in ("check_amounts.py", "check_disclaimer.py", "check_private_files.py", "check_hash_order.py"):
+            with self.subTest(script=script):
+                self.assertPasses(script)
+
+
+class TestAmounts(CheckTestCase):
+    def test_total_mismatch(self):
+        self.sb.edit(ARTICLE, "合計：5,300円", "合計：5,400円")
+        self.assertFails("check_amounts.py")
+
+    def test_over_limit(self):
+        self.sb.edit(ARTICLE, "- 金額：600円", "- 金額：5,301円")
+        self.sb.edit(ARTICLE, "合計：5,300円", "合計：10,001円")
+        self.assertFails("check_amounts.py")
+
+    def test_ledger_profit_mismatch(self):
+        self.sb.edit("ledger.md", "| 5,300 | 0 | -5,300 | -5,300 |", "| 5,300 | 0 | -5,200 | -5,300 |")
+        self.assertFails("check_amounts.py")
+
+
+class TestDisclaimer(CheckTestCase):
+    def test_footer_without_age_notice(self):
+        self.sb.edit("layouts/_default/baseof.html", "20歳未満は馬券を購入できません。", "")
+        self.assertFails("check_disclaimer.py")
+
+    def test_about_without_independence_note(self):
+        self.sb.edit("content/about.md", "技術的な証明ではない", "証明ではない")
+        self.assertFails("check_disclaimer.py")
+
+
+class TestPrivateFiles(CheckTestCase):
+    def test_prompts_dir(self):
+        self.sb.write("prompts/x.md", "x")
+        self.assertFails("check_private_files.py")
+
+    def test_article_mentions_private_repo(self):
+        self.sb.edit(ARTICLE, "## 更新履歴", "keiba-yosou-private\n\n## 更新履歴")
+        self.assertFails("check_private_files.py")
+
+    # static/ はそのまま配信される（U4）
+    def test_static_contains_sheet_url(self):
+        self.sb.write("static/note.txt", "https://docs.google.com/spreadsheets/d/xxx")
+        self.assertFails("check_private_files.py")
+
+    # リポジトリ全体が公開になる（U5）
+    def test_config_mentions_private_repo(self):
+        self.sb.edit("hugo.toml", "title = ", "# keiba-yosou-private\ntitle = ")
+        self.assertFails("check_private_files.py")
+
+    def test_nested_non_markdown_file(self):
+        self.sb.write("data/notes.yaml", "memo: MEMORY.md を見る")
+        self.assertFails("check_private_files.py")
+
+    # 検査の規則そのものは対象外のまま
+    def test_rules_in_scripts_and_workflows_are_ignored(self):
+        self.sb.write(".github/workflows/x.yml", "# keiba-yosou-private")
+        self.assertPasses("check_private_files.py")
+
+
+class TestHashOrder(CheckTestCase):
+    def test_prediction_file_present(self):
+        self.sb.write("predictions/x.md", "x")
+        self.assertFails("check_hash_order.py")
+
+
+class TestChangelog(CheckTestCase):
+    def change_article_without_entry(self):
+        self.sb.edit(ARTICLE, "◎ | テスト馬エー", "◎ | テスト馬エース")
+        self.sb.commit()
+
+    def test_change_without_entry(self):
+        base = self.sb.head()
+        self.change_article_without_entry()
+        self.assertFails("check_changelog.py", base)
+
+    def test_change_with_entry(self):
+        base = self.sb.head()
+        self.sb.edit(ARTICLE, "◎ | テスト馬エー", "◎ | テスト馬エース")
+        self.sb.edit(ARTICLE, "ダミー記事を作成（通し稽古用）。\n",
+                     "ダミー記事を作成（通し稽古用）。\n- 2026-11-25 10:00 馬名を直した。\n")
+        self.sb.commit()
+        self.assertPasses("check_changelog.py", base)
+
+    def test_section_removed(self):
+        base = self.sb.head()
+        self.sb.edit(ARTICLE, "## 更新履歴\n\n- 2026-11-21 21:00 ダミー記事を作成（通し稽古用）。\n", "")
+        self.sb.commit()
+        self.assertFails("check_changelog.py", base)
+
+    # 存在しない SHA（main を force push した後の before）を合格に畳まない（U1）
+    def test_unknown_base_fails_in_ci(self):
+        self.change_article_without_entry()
+        self.assertFails("check_changelog.py", "1234567890abcdef1234567890abcdef12345678", ci=True)
+
+    # 基準が無いことを合格に畳まない（U2）
+    def test_zero_base_fails_in_ci(self):
+        self.change_article_without_entry()
+        self.assertFails("check_changelog.py", "0" * 40, ci=True)
+
+    def test_empty_base_fails_in_ci(self):
+        self.change_article_without_entry()
+        self.assertFails("check_changelog.py", "", ci=True)
+
+    # 手元では git の情報が無くても警告で通す（今までの使い方を保つ）
+    def test_empty_base_warns_locally(self):
+        self.assertPasses("check_changelog.py")
+
+    # 改名して中身を変えても、更新履歴を求める（U3）
+    def test_rename_with_change_without_entry(self):
+        base = self.sb.head()
+        new = "content/races/2026-11-29_japan-cup-2.md"
+        git(self.sb.root, "mv", ARTICLE, new)
+        self.sb.edit(new, "◎ | テスト馬エー", "◎ | テスト馬エース")
+        self.sb.commit()
+        self.assertFails("check_changelog.py", base)
+
+
+if __name__ == "__main__":
+    unittest.main()

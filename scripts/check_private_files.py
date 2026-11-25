@@ -6,8 +6,9 @@
 このリポジトリに入っていたら不合格にする。
 
 - パスの検査: リポジトリ全体（.git とビルド出力 public/ を除く）
-- 中身の検査: content/、layouts/、直下の Markdown など公開される面のみ
-  （scripts/ と .github/ は検査ルール自体を含むので対象外）
+- 中身の検査: リポジトリ全体のテキストファイル。リポジトリそのものを公開するので、
+  サイトに出る面（content/、layouts/、static/）に限らない
+  （scripts/ と .github/ は検査ルール自体を含むので対象外。NUL を含むファイルはバイナリとして飛ばす）
 
 使い方: python3 scripts/check_private_files.py [リポジトリのルート]
 終了コード: 0=合格, 1=不合格
@@ -29,6 +30,7 @@ FORBIDDEN_CONTENTS = (
 )
 
 SKIP_DIRS = {".git", "public"}
+CONTENT_SKIP_PREFIXES = ("scripts/", ".github/")
 
 
 def walk(base):
@@ -49,17 +51,16 @@ for p in walk(ROOT):
     if any(part in p.name for part in FORBIDDEN_PARTS):
         errors.append(f"パス: {rel} は非公開側のデータパックです")
 
-content_roots = [ROOT / "content", ROOT / "layouts"]
-scan_files = []
-for base in content_roots:
-    if base.exists():
-        scan_files.extend(walk(base))
-scan_files.extend(p for p in ROOT.glob("*.md") if p.is_file())
-for p in scan_files:
-    if not p.is_file() or p.suffix not in (".md", ".html", ".toml", ".txt"):
+for p in walk(ROOT):
+    if not p.is_file():
         continue
     rel = p.relative_to(ROOT).as_posix()
-    text = p.read_text(encoding="utf-8", errors="replace")
+    if rel.startswith(CONTENT_SKIP_PREFIXES):
+        continue
+    data = p.read_bytes()
+    if b"\0" in data:
+        continue
+    text = data.decode("utf-8", errors="replace")
     for pattern in FORBIDDEN_CONTENTS:
         if pattern in text:
             errors.append(f"中身: {rel} に非公開側の情報（{pattern}）が含まれています")

@@ -14,7 +14,11 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-ARTICLE = "content/races/2026-11-29_japan-cup.md"
+FIXTURES = REPO / "scripts" / "tests" / "fixtures"
+# 自己テストで置く記事。日付 2026-11-15 は ledger.md の Muse の行（5,300円）と同じ日
+ARTICLE = "content/races/2026-11-15_test-race.md"
+CLAUDE_EMPTY = ("|---|---|---|---:|---:|---:|---:|---|\n\n### 通算\n\n- 対象レース数：0（うち事前公開：0）\n"
+                "- 購入額合計：0円\n- 払戻額合計：0円\n- 収支：0円")
 
 
 def git(root, *args):
@@ -82,6 +86,24 @@ class CheckTestCase(unittest.TestCase):
         code, out = self.sb.run(script, *args, ci=ci)
         self.assertEqual(code, 0, out)
 
+    def add_claude_row(self, invest=5200, cumulative=None):
+        """収支表の Claude の表に 2026-11-15 の行を足し、通算もそろえる。"""
+        cum = -invest if cumulative is None else cumulative
+        row = (f"| 2026-11-15 | テストレース | なし | {invest:,} | 0 | {-invest:,} | {cum:,} | x |")
+        self.sb.edit("ledger.md", CLAUDE_EMPTY,
+                     f"|---|---|---|---:|---:|---:|---:|---|\n{row}\n\n### 通算\n\n"
+                     f"- 対象レース数：1（うち事前公開：0）\n- 購入額合計：{invest:,}円\n"
+                     f"- 払戻額合計：0円\n- 収支：{-invest:,}円")
+
+    def install_article(self, kind, name="2026-11-15_test-race.md"):
+        """fixture の記事を content/races/ に置く。post のときは収支表に Claude の行も足す
+        （Muse の 2026-11-15 の行 5,300円 は ledger.md に元からある）。"""
+        rel = f"content/races/{name}"
+        self.sb.write(rel, (FIXTURES / f"article_{kind}_race.md").read_text(encoding="utf-8"))
+        if kind == "post":
+            self.add_claude_row()
+        return rel
+
 
 class TestBaseline(CheckTestCase):
     def test_all_pass_on_clean_tree(self):
@@ -92,16 +114,43 @@ class TestBaseline(CheckTestCase):
 
 class TestAmounts(CheckTestCase):
     def test_total_mismatch(self):
+        self.install_article("post")
         self.sb.edit(ARTICLE, "合計：5,300円", "合計：5,400円")
         self.assertFails("check_amounts.py")
 
     def test_over_limit(self):
-        self.sb.edit(ARTICLE, "- 金額：600円", "- 金額：5,301円")
+        self.install_article("post")
+        self.sb.edit(ARTICLE, "- 金額：1,100円", "- 金額：5,801円")
         self.sb.edit(ARTICLE, "合計：5,300円", "合計：10,001円")
         self.assertFails("check_amounts.py")
 
     def test_ledger_profit_mismatch(self):
         self.sb.edit("ledger.md", "| 5,300 | 0 | -5,300 | -5,300 |", "| 5,300 | 0 | -5,200 | -5,300 |")
+        self.assertFails("check_amounts.py")
+
+
+class TestLedgerPerAi(CheckTestCase):
+    """収支表は AI ごとの表に分け、累計と通算も表ごとに計算する。"""
+
+    # Muse の累計 -10,600 と混ざらない
+    def test_cumulative_is_per_ai(self):
+        self.add_claude_row()
+        self.assertPasses("check_amounts.py")
+
+    def test_claude_cumulative_mismatch(self):
+        self.add_claude_row(cumulative=-15800)
+        self.assertFails("check_amounts.py")
+
+    def test_empty_ai_table_passes(self):
+        self.assertPasses("check_amounts.py")
+
+    def test_ai_section_missing(self):
+        text = (self.sb.root / "ledger.md").read_text(encoding="utf-8")
+        self.sb.write("ledger.md", text[:text.index("## Claude")])
+        self.assertFails("check_amounts.py")
+
+    def test_per_ai_total_mismatch(self):
+        self.sb.edit("ledger.md", "- 購入額合計：10,600円", "- 購入額合計：10,700円")
         self.assertFails("check_amounts.py")
 
 
@@ -121,6 +170,7 @@ class TestPrivateFiles(CheckTestCase):
         self.assertFails("check_private_files.py")
 
     def test_article_mentions_private_repo(self):
+        self.install_article("post")
         self.sb.edit(ARTICLE, "## 更新履歴", "keiba-yosou-private\n\n## 更新履歴")
         self.assertFails("check_private_files.py")
 
@@ -156,8 +206,12 @@ class TestHashOrder(CheckTestCase):
 
 
 class TestChangelog(CheckTestCase):
+    def setUp(self):
+        super().setUp()
+        self.install_article("post")
+        self.sb.commit("記事を置く")
     def change_article_without_entry(self):
-        self.sb.edit(ARTICLE, "◎ | テスト馬エー", "◎ | テスト馬エース")
+        self.sb.edit(ARTICLE, "◎ | 7 | テスト馬エー", "◎ | 7 | テスト馬エース")
         self.sb.commit()
 
     def test_change_without_entry(self):
@@ -167,15 +221,16 @@ class TestChangelog(CheckTestCase):
 
     def test_change_with_entry(self):
         base = self.sb.head()
-        self.sb.edit(ARTICLE, "◎ | テスト馬エー", "◎ | テスト馬エース")
-        self.sb.edit(ARTICLE, "ダミー記事を作成（通し稽古用）。\n",
-                     "ダミー記事を作成（通し稽古用）。\n- 2026-11-25 10:00 馬名を直した。\n")
+        self.sb.edit(ARTICLE, "◎ | 7 | テスト馬エー", "◎ | 7 | テスト馬エース")
+        self.sb.edit(ARTICLE, "結果と振り返りを足した\n",
+                     "結果と振り返りを足した\n- 2026-11-25 10:00 馬名を直した。\n")
         self.sb.commit()
         self.assertPasses("check_changelog.py", base)
 
     def test_section_removed(self):
         base = self.sb.head()
-        self.sb.edit(ARTICLE, "## 更新履歴\n\n- 2026-11-21 21:00 ダミー記事を作成（通し稽古用）。\n", "")
+        text = (self.sb.root / ARTICLE).read_text(encoding="utf-8")
+        self.sb.write(ARTICLE, text[:text.index("## 更新履歴")])
         self.sb.commit()
         self.assertFails("check_changelog.py", base)
 
@@ -203,18 +258,177 @@ class TestChangelog(CheckTestCase):
         shutil.copy(self.sb.root / ARTICLE, self.sb.root / jp)
         self.sb.commit("日本語名の記事を足す")
         base = self.sb.head()
-        self.sb.edit(jp, "◎ | テスト馬エー", "◎ | テスト馬エース")
+        self.sb.edit(jp, "◎ | 7 | テスト馬エー", "◎ | 7 | テスト馬エース")
         self.sb.commit()
         self.assertFails("check_changelog.py", base)
 
     # 改名して中身を変えても、更新履歴を求める（U3）
     def test_rename_with_change_without_entry(self):
         base = self.sb.head()
-        new = "content/races/2026-11-29_japan-cup-2.md"
+        new = "content/races/2026-11-15_test-race-2.md"
         git(self.sb.root, "mv", ARTICLE, new)
-        self.sb.edit(new, "◎ | テスト馬エー", "◎ | テスト馬エース")
+        self.sb.edit(new, "◎ | 7 | テスト馬エー", "◎ | 7 | テスト馬エース")
         self.sb.commit()
         self.assertFails("check_changelog.py", base)
+
+
+class TestArticle(CheckTestCase):
+    """記事の買い目は AI の節（## <AI> の予想）ごとに確かめる。読めない形は素通りさせない。"""
+
+    def cut_section(self, rel, heading):
+        """`heading` の行から次の `## ` 見出しの手前までを消す。"""
+        text = (self.sb.root / rel).read_text(encoding="utf-8")
+        start = text.index(heading + "\n")
+        nxt = text.find("\n## ", start + len(heading))
+        self.sb.write(rel, text[:start] + (text[nxt + 1:] if nxt != -1 else ""))
+
+    def test_pre_race_passes(self):
+        self.install_article("pre")
+        self.assertPasses("check_amounts.py")
+
+    def test_post_race_passes(self):
+        self.install_article("post")
+        self.assertPasses("check_amounts.py")
+
+    def test_claude_total_mismatch(self):
+        rel = self.install_article("post")
+        self.sb.edit(rel, "合計：5,200円", "合計：5,300円")
+        self.assertFails("check_amounts.py")
+
+    def test_claude_over_limit(self):
+        rel = self.install_article("post")
+        self.sb.edit(rel, "- 金額：600円", "- 金額：5,401円")
+        self.sb.edit(rel, "合計：5,200円", "合計：10,001円")
+        self.assertFails("check_amounts.py")
+
+    # 金曜〜日曜の途中：Claude が未着でも、Muse の買い目は確かめる
+    def test_one_ai_pending_other_checked(self):
+        rel = self.install_article("pre")
+        self.sb.edit(rel, "合計：5,300円", "合計：5,400円")
+        self.assertFails("check_amounts.py")
+
+    def test_ai_section_missing(self):
+        rel = self.install_article("post")
+        self.cut_section(rel, "## Claude の予想")
+        self.assertFails("check_amounts.py")
+
+    def test_bets_heading_missing(self):
+        rel = self.install_article("post")
+        text = (self.sb.root / rel).read_text(encoding="utf-8")
+        i = text.index("## Claude の予想")
+        self.sb.write(rel, text[:i] + text[i:].replace("### 買い目\n", "", 1))
+        self.assertFails("check_amounts.py")
+
+    def test_stray_bets_heading(self):
+        rel = self.install_article("post")
+        self.sb.edit(rel, "## 結果", "## 買い目\n\n- 金額：100円\n\n合計：100円\n\n## 結果")
+        self.assertFails("check_amounts.py")
+
+    def test_result_section_missing(self):
+        rel = self.install_article("post")
+        self.cut_section(rel, "## 結果")
+        self.assertFails("check_amounts.py")
+
+    def test_diff_section_missing(self):
+        rel = self.install_article("post")
+        self.cut_section(rel, "## 2つの予想の違い")
+        self.assertFails("check_amounts.py")
+
+
+class TestArticleLedger(CheckTestCase):
+    """レース後の記事は、AI ごとの合計と収支表のその AI の同じ日付の行の購入額を突き合わせる。"""
+
+    # 表としては整合しているが、記事の 5,200 と食い違う
+    def test_post_race_ledger_mismatch(self):
+        self.sb.write(ARTICLE, (FIXTURES / "article_post_race.md").read_text(encoding="utf-8"))
+        self.add_claude_row(invest=5300)
+        self.assertFails("check_amounts.py")
+
+    def test_post_race_missing_claude_row(self):
+        self.sb.write(ARTICLE, (FIXTURES / "article_post_race.md").read_text(encoding="utf-8"))
+        self.assertFails("check_amounts.py")
+
+    def test_pre_race_needs_no_row(self):
+        self.install_article("pre")
+        self.assertPasses("check_amounts.py")
+
+    def test_pre_race_with_blank_lines(self):
+        rel = self.install_article("pre")
+        self.sb.edit(rel, "## 結果\n\n（発走前）\n", "## 結果\n\n\n（発走前）\n\n\n")
+        self.assertPasses("check_amounts.py")
+
+
+def load_check_amounts():
+    """検査スクリプトの関数を使うために読み込む（main は走らない）。"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("check_amounts", REPO / "scripts" / "check_amounts.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class TestTemplate(unittest.TestCase):
+    """記事テンプレートは、2つの AI の節を同じ見出しで省略せずに持つ。"""
+
+    AI_H3 = ["### 印", "### 決め手", "### 根拠", "### 買い目", "### レース後の振り返り"]
+
+    def setUp(self):
+        self.text = (REPO / "article-template.md").read_text(encoding="utf-8")
+
+    def test_ai_sections_have_same_headings(self):
+        import re
+        sections = load_check_amounts().ai_sections(self.text)
+        self.assertEqual(sorted(sections), ["Claude", "Muse"])
+        for ai, body in sections.items():
+            with self.subTest(ai=ai):
+                self.assertEqual(re.findall(r"^### .+$", body, re.M), self.AI_H3)
+
+    def test_template_has_shared_sections(self):
+        import re
+        h2 = re.findall(r"^## (?!.+ の予想$).+$", self.text, re.M)
+        self.assertEqual(h2, ["## レース概要", "## 結果", "## 2つの予想の違い", "## 出典", "## 更新履歴"])
+
+    def test_template_is_not_a_page(self):
+        config = (REPO / "hugo.toml").read_text(encoding="utf-8")
+        self.assertNotIn("article-template", config)
+
+
+class TestReviewFindings(CheckTestCase):
+    """ブランチ全体のレビュー（2026-11-25）で見つかった抜け道。"""
+
+    NOTE = "（届く前は、上の買い目の代わりに「買い目：未着」とだけ書く）"
+
+    # C1: テンプレートの注記を残したまま金額を書くと、未着とみなされて素通りしていた
+    def test_template_note_left_with_amounts(self):
+        rel = self.install_article("post")
+        self.sb.edit(rel, "合計：5,200円", "合計：12,000円\n\n" + self.NOTE)
+        self.assertFails("check_amounts.py")
+
+    # C1: 未着のときに注記が残っていても、未着として通す
+    def test_pending_with_template_note(self):
+        rel = self.install_article("pre")
+        self.sb.edit(rel, "買い目：未着\n", "買い目：未着\n\n" + self.NOTE + "\n")
+        self.assertPasses("check_amounts.py")
+
+    # I1: front matter の YAML コメントは見出しではない
+    def test_front_matter_comment_is_not_heading(self):
+        rel = self.install_article("pre")
+        self.sb.edit(rel, "---\ntitle:", "---\n# 届く前の買い目は「買い目：未着」とだけ書く。\ntitle:")
+        self.assertPasses("check_amounts.py")
+
+    # M1: 行はあるのに金額が読めない行を、黙って通さない
+    def test_unreadable_ledger_row(self):
+        self.sb.edit("ledger.md", CLAUDE_EMPTY,
+                     "|---|---|---|---:|---:|---:|---:|---|\n| 2026-11-15 | t | なし | ¥15,200 | 0 | x | x | x |")
+        self.assertFails("check_amounts.py")
+
+    # M2: セルが足りない行はトレースバックではなく、検査のメッセージで落とす
+    def test_short_ledger_row(self):
+        self.sb.edit("ledger.md", CLAUDE_EMPTY,
+                     "|---|---|---|---:|---:|---:|---:|---|\n| 2026-11-15 | t | なし | 5,200 |")
+        code, out = self.sb.run("check_amounts.py")
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("Traceback", out)
 
 
 if __name__ == "__main__":

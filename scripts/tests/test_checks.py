@@ -335,5 +335,28 @@ class TestArticle(CheckTestCase):
         self.assertFails("check_amounts.py")
 
 
+class TestArticleLedger(CheckTestCase):
+    """レース後の記事は、AI ごとの合計と収支表のその AI の同じ日付の行の購入額を突き合わせる。"""
+
+    # 表としては整合しているが、記事の 5,200 と食い違う
+    def test_post_race_ledger_mismatch(self):
+        self.sb.write(ARTICLE, (FIXTURES / "article_post_race.md").read_text(encoding="utf-8"))
+        self.add_claude_row(invest=5300)
+        self.assertFails("check_amounts.py")
+
+    def test_post_race_missing_claude_row(self):
+        self.sb.write(ARTICLE, (FIXTURES / "article_post_race.md").read_text(encoding="utf-8"))
+        self.assertFails("check_amounts.py")
+
+    def test_pre_race_needs_no_row(self):
+        self.install_article("pre")
+        self.assertPasses("check_amounts.py")
+
+    def test_pre_race_with_blank_lines(self):
+        rel = self.install_article("pre")
+        self.sb.edit(rel, "## 結果\n\n（発走前）\n", "## 結果\n\n\n（発走前）\n\n\n")
+        self.assertPasses("check_amounts.py")
+
+
 if __name__ == "__main__":
     unittest.main()

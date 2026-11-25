@@ -18,7 +18,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      # アクションは SHA で固定する。タグは付け替え可能なため、
+      # アクションは SHA で固定する。タグは付け替えられるため、
       # タグで参照すると、上流の侵害がそのままこのジョブでの任意コード実行になる。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,7 +29,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      # 検査そのものが、わざと壊した入力で落ちることを先に確かめる。
+      # 検査そのものがわざと壊した入力で落ちることを先に確かめる。
       - name: 検査スクリプトの自己テスト
         run: python3 -m unittest discover -s scripts/tests
 
@@ -51,7 +51,7 @@ jobs:
       - name: ハッシュと予想ファイルの順序（未実装）
         run: python3 scripts/check_hash_order.py
 
-      # 版は keiba-yosou-infra の deploy.yml と同じにする。
+      # バージョンは keiba-yosou-infra の deploy.yml と同じにする。
       # infra 側の deploy は、この値と自分の値が一致しないと止まる。
       - name: Hugo の用意
         uses: peaceiris/actions-hugo@2752ce1d29631191ea3f27c23495fa06139a5b78 # v3.2.1

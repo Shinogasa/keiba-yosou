@@ -1,0 +1,66 @@
+{{- /* 買い目1組を読み、組み合わせに広げる（書き方は article-template.md）。
+     引数: dict "combo" "ワイド 11 − 2・17" "amount" "2,100円（各700円×3点）"（どちらも取り消し線つきの元の文）
+     戻り値: dict ok why void changed kind picks combos points unit amount text amountText
+       ok=false なら why に理由。void は組ごと取り消したもの。changed は取り消し線があるもの */ -}}
+{{- $strike := `~~[^~]*~~` -}}
+{{- $combo := trim (replaceRE $strike "" .combo) " " -}}
+{{- $money := trim (replaceRE $strike "" .amount) " " -}}
+{{- $changed := or (in .combo "~~") (in .amount "~~") -}}
+{{- $void := and $changed (eq $combo "") -}}
+{{- $sizes := dict "単勝" 1 "複勝" 1 "枠連" 2 "馬連" 2 "ワイド" 2 "馬単" 2 "3連複" 3 "3連単" 3 -}}
+{{- $why := "" -}}
+{{- $kind := "" -}}{{- $picks := "" -}}{{- $combos := slice -}}
+{{- $m := findRESubmatch `^(単勝|複勝|枠連|馬連|ワイド|馬単|3連複|3連単)\s+(.+)$` $combo 1 -}}
+{{- if $m -}}
+  {{- $kind = index $m 0 1 -}}{{- $picks = index $m 0 2 -}}
+  {{- $n := index $sizes $kind -}}
+  {{- $ordered := in (slice "馬単" "3連単") $kind -}}
+  {{- $groups := slice -}}{{- $bad := false -}}
+  {{- range split (replaceRE `[-‐–—－]` "−" $picks) (cond $ordered "→" "−") -}}
+    {{- $g := slice -}}
+    {{- range split . "・" -}}
+      {{- $h := findRESubmatch `^\s*(\d{1,2})[^\d→−]*$` . 1 -}}
+      {{- if $h -}}{{- $g = $g | append (printf "%02d" (int (strings.TrimLeft "0" (index $h 0 1)))) -}}{{- else -}}{{- $bad = true -}}{{- end -}}
+    {{- end -}}
+    {{- $groups = $groups | append (delimit $g " ") -}}
+  {{- end -}}
+  {{- $len := len $groups -}}
+  {{- if or $bad (gt $len $n) -}}
+    {{- $why = "組み合わせを読めない" -}}
+  {{- else -}}
+    {{- /* 足りない頭数は、最後の組から選ぶ。軸流し・ボックス・フォーメーションがこの1つの決まりで書ける */ -}}
+    {{- $rows := slice "" -}}
+    {{- range $i := seq 0 (sub $n 1) -}}
+      {{- $g := index $groups (cond (lt $i $len) $i (sub $len 1)) -}}
+      {{- $next := slice -}}
+      {{- range $row := $rows -}}{{- range $key := split $g " " -}}
+        {{- if not (in $row $key) -}}{{- $next = $next | append (printf "%s%s " $row $key) -}}{{- end -}}
+      {{- end -}}{{- end -}}
+      {{- $rows = $next -}}
+    {{- end -}}
+    {{- range $rows -}}
+      {{- $p := split (trim . " ") " " -}}
+      {{- if not $ordered -}}{{- $p = sort $p -}}{{- end -}}
+      {{- $combos = $combos | append (delimit $p "-") -}}
+    {{- end -}}
+    {{- $combos = uniq $combos -}}
+  {{- end -}}
+{{- else -}}
+  {{- $why = "券種を読めない" -}}
+{{- end -}}
+{{- $amount := 0 -}}{{- $unit := 0 -}}{{- $points := 0 -}}
+{{- $a := findRESubmatch `^([\d,]+)円（各([\d,]+)円×(\d+)点）$` $money 1 -}}
+{{- if $a -}}
+  {{- $amount = int (strings.TrimLeft "0" (replace (index $a 0 1) "," "")) -}}
+  {{- $unit = int (strings.TrimLeft "0" (replace (index $a 0 2) "," "")) -}}
+  {{- $points = int (strings.TrimLeft "0" (index $a 0 3)) -}}
+{{- end -}}
+{{- if not $why -}}
+  {{- if not $a -}}{{- $why = "金額の書き方を読めない" -}}
+  {{- else if ne $points (len $combos) -}}{{- $why = printf "点数が合わない（書いた点数 %d、組み合わせ %d）" $points (len $combos) -}}
+  {{- else if ne $amount (mul $unit $points) -}}{{- $why = "金額が、1点の金額×点数と合わない" -}}
+  {{- end -}}
+{{- end -}}
+{{- if $void -}}{{- $why = "" -}}{{- end -}}
+{{- return (dict "ok" (and (not $why) (not $void)) "why" $why "void" $void "changed" $changed "kind" $kind "picks" $picks
+  "combos" $combos "points" $points "unit" $unit "amount" $amount "text" .combo "amountText" .amount) -}}

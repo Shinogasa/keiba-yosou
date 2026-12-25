@@ -1,3 +1,4 @@
 tasks/todo/
 .DS_Store
 __pycache__/
+.hugo_build.lock

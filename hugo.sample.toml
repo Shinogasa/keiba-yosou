@@ -1,0 +1,25 @@
+# 新しい表示の見本を手元で見るための設定。hugo.toml に重ねて使う。
+#
+#   hugo server --config hugo.toml,hugo.sample.toml
+#
+# 見本の記事は scripts/tests/fixtures/ にあり、この設定を足したときだけ /races/ に出る。
+# 配信のビルド（hugo.toml だけ）には入らない。
+[module]
+  [[module.mounts]]
+    source = "content"
+    target = "content"
+  [[module.mounts]]
+    source = "ledger.md"
+    target = "content/ledger.md"
+  [[module.mounts]]
+    source = "layouts"
+    target = "layouts"
+  [[module.mounts]]
+    source = "static"
+    target = "static"
+  [[module.mounts]]
+    source = "scripts/tests/fixtures/article_reasoning_post.md"
+    target = "content/races/sample-post.md"
+  [[module.mounts]]
+    source = "scripts/tests/fixtures/article_reasoning_pre.md"
+    target = "content/races/sample-pre.md"

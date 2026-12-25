@@ -3,6 +3,11 @@ languageCode = "ja"
 title = "競馬予想 AI運用実験"
 timezone = "Asia/Tokyo"
 
+# main にマージした記事は、date が未来の時刻でもすぐに公開する。
+# Hugo の既定では未来の記事を黙って出力しないので、date より前にマージすると、
+# デプロイは成功するのに記事が出ず、時刻が過ぎた後に再デプロイが要る（2026-12-25 に起きた）。
+buildFuture = true
+
 # ledger.md はリポジトリ直下のものを正本とし、サイト側に複製を持たない。
 # ファイルマウントで content/ledger.md として読み込み、/ledger/ で出す。
 [module]

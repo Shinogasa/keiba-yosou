@@ -376,7 +376,8 @@ def load_check_amounts():
 class TestTemplate(unittest.TestCase):
     """記事テンプレートは、2つの AI の節を同じ見出しで省略せずに持つ。"""
 
-    AI_H3 = ["### 印", "### 決め手", "### 根拠", "### 買い目", "### レース後の振り返り"]
+    AI_H3 = ["### 印", "### 決め手", "### 展開の想定", "### 根拠", "### 当日の変更", "### 買い方の想定",
+             "### 買い目", "### レース後の振り返り"]
 
     def setUp(self):
         self.text = (REPO / "article-template.md").read_text(encoding="utf-8")

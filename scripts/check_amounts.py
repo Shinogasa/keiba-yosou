@@ -10,6 +10,7 @@
   - 「## Muse の予想」「## Claude の予想」の節があり、それぞれに「### 買い目」が1つあること
   - 買い目の「金額：N円」の合計が「合計：N円」と一致し、AI ごとの合計が 10,000 円以下であること
     （「買い目：未着」と書いた節は飛ばす）
+  - 取り消し線（~~…~~）の中は、発走前に変えた元の記述なので数えない
   - 「買い目」を含む見出しが、AI 節の中の「### 買い目」以外に無いこと
   - 「## 結果」「## 2つの予想の違い」の節があること
   - レース後（「## 結果」が「（発走前）」でない）の記事は、AI ごとの合計が、
@@ -199,8 +200,13 @@ def strip_front_matter(text):
     return text[m.end():] if m else text
 
 
+def strip_strikethrough(text):
+    """取り消し線の中を除く。発走前に買い目を変えると、元の金額が `~~700円~~ 500円` の形で残る。"""
+    return re.sub(r"~~[^~\n]*~~[ \t]*", "", text)
+
+
 def check_article(path, ledger):
-    text = strip_front_matter(path.read_text(encoding="utf-8"))
+    text = strip_strikethrough(strip_front_matter(path.read_text(encoding="utf-8")))
     h2 = h2_sections(text)
     sections = ai_sections(text)
     inside = 0

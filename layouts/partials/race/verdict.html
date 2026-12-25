@@ -1,0 +1,33 @@
+{{- /* 買い目1組が当たったかを、着順から判定する。同着も扱う。
+     引数: dict "ticket" race/ticket.html の戻り値 "order" 馬番 → dict place name "field" 頭数
+     戻り値: dict text（当たり・外れ・判定できない） hits（当たった組。表示用の文字列）
+       枠連は枠番が要るので判定しない。着順に無い馬は、取り消し（返還）と区別できないので、外れと決めない */ -}}
+{{- $t := .ticket -}}{{- $order := .order -}}{{- $field := .field -}}
+{{- $sizes := dict "単勝" 1 "馬連" 2 "馬単" 2 "3連複" 3 "3連単" 3 -}}
+{{- $ordered := in (slice "馬単" "3連単") $t.kind -}}
+{{- $all := slice -}}{{- range $order -}}{{- $all = $all | append .place -}}{{- end -}}{{- $all = sort $all -}}
+{{- $known := and $t.ok (ne $t.kind "枠連") (ge (len $all) 3) -}}
+{{- if $known -}}{{- $known = le (index $all 2) 3 -}}{{- end -}}
+{{- if and (eq $t.kind "複勝") (not $field) -}}{{- $known = false -}}{{- end -}}
+{{- $hits := slice -}}{{- $missing := false -}}
+{{- if $known -}}
+  {{- range $combo := $t.combos -}}
+    {{- $places := slice -}}{{- $nos := slice -}}{{- $lost := false -}}
+    {{- range split $combo "-" -}}
+      {{- $nos = $nos | append (strings.TrimLeft "0" .) -}}
+      {{- with index $order . -}}{{- $places = $places | append .place -}}{{- else -}}{{- $lost = true -}}{{- end -}}
+    {{- end -}}
+    {{- $hit := false -}}
+    {{- if $lost -}}{{- $missing = true -}}
+    {{- else if eq $t.kind "複勝" -}}{{- $hit = le (index $places 0) (cond (ge $field 8) 3 2) -}}
+    {{- else if eq $t.kind "ワイド" -}}
+      {{- /* 3着が同着のとき、3着どうしの組は当たらない */ -}}
+      {{- $hit = and (le (index $places 0) 3) (le (index $places 1) 3) (lt (add (index $places 0) (index $places 1)) 6) -}}
+    {{- else -}}
+      {{- /* 着順の並びが、上位 n 頭の並びと同じなら当たり。同着なら 1,1,3 のように同じ数が並ぶ */ -}}
+      {{- $hit = eq (delimit (cond $ordered $places (sort $places)) ",") (delimit (first (index $sizes $t.kind) $all) ",") -}}
+    {{- end -}}
+    {{- if $hit -}}{{- $hits = $hits | append (delimit $nos (cond $ordered " → " " − ")) -}}{{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- return (dict "hits" $hits "text" (cond (gt (len $hits) 0) "当たり" (cond (and $known (not $missing)) "外れ" "判定できない"))) -}}

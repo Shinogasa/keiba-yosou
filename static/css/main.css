@@ -87,3 +87,80 @@
     h1{font-size:23px} h2{font-size:18px}
     .meta dl{grid-template-columns:72px 1fr}
   }
+
+  /* レース記事の新しい表示（layouts/races/reasoning.html）。.race の中だけに効かせる */
+  .race{--split-soft:#fbf1dc; --split-line:#d9a441; overflow-wrap:break-word}
+  @media (prefers-color-scheme: dark){ .race{--split-soft:#33291a; --split-line:#b98a3a} }
+  .race td.mark,.race th.mark{text-align:center; white-space:nowrap}
+  .race td.mark{font-size:17px; font-weight:700}
+  .race td.mark small{font-size:12px; font-weight:400; color:var(--muted)}
+  .race del{color:var(--muted); font-weight:400}
+  .race .diff,.race .diff-lines,.race .bets{display:table; white-space:normal}
+  .race .diff tr.same td{background:var(--accent-soft)}
+  .race .diff tr.split td{background:var(--split-soft)}
+  .race .diff-lines{table-layout:fixed}
+  .race .diff-lines th:first-child{width:7.6em}
+  .race .diff-lines tbody th,.race .bets tbody th{border-bottom:1px solid var(--border)}
+  .race .legend{font-size:13px; color:var(--muted); margin:-6px 0 20px}
+  .race .legend span{padding:2px 8px; margin-right:8px; border-radius:4px; color:var(--text)}
+  .race .legend .same{background:var(--accent-soft)}
+  .race .legend .split{background:var(--split-soft)}
+
+  /* スクロール位置は reasoning.js が合わせる。ブラウザの自動調整と二重にしない */
+  .race{overflow-anchor:none}
+  .race [role=tablist]{display:flex; gap:8px; border-bottom:2px solid var(--accent); margin:16px 0 20px}
+  .race [role=tab]{
+    flex:1; min-height:44px; font:inherit; color:var(--muted); cursor:pointer; background:var(--notice-bg);
+    border:1px solid var(--border); border-bottom:0; border-radius:8px 8px 0 0;
+  }
+  .race [role=tab][aria-selected=true]{background:var(--accent); border-color:var(--accent); color:var(--bg); font-weight:700}
+  .race [role=tab]:focus-visible{outline:3px solid var(--split-line); outline-offset:2px}
+  /* …/#claude で開いたとき、タブのボタンまで見せる */
+  .race .tab{scroll-margin-top:84px}
+  .race .tabs.ready h3{display:none}
+  .race h3{font-size:19px; margin:36px 0 8px}
+  .race h4{font-size:17px; margin:32px 0 8px; padding-bottom:4px; border-bottom:1px solid var(--border)}
+  .race h5{font-size:16px; margin:22px 0 4px}
+  .race .horse{
+    border:1px solid var(--border); border-left:4px solid var(--accent); border-radius:8px;
+    padding:12px 16px 6px; margin:14px 0;
+  }
+  .race .horse h5{margin:0 0 4px; font-size:17px; line-height:1.5}
+  .race .horse .mark{color:var(--accent); font-size:19px}
+  .race .horse .no{
+    display:inline-block; min-width:1.9em; padding:0 4px; margin:0 2px; border:1px solid var(--border); border-radius:4px;
+    text-align:center; font-size:14px; font-variant-numeric:tabular-nums;
+  }
+  .race .bets th{white-space:nowrap}
+  .race .bets .num{width:8em; white-space:normal}
+  .race .bets del{display:block}
+  .race .bets .verdict{width:6.6em; text-align:right}
+  .race .bets td small{display:block; font-size:12px; color:var(--muted)}
+  .race .bets .hit>*{background:var(--accent-soft)}
+  .race .bets .hit .verdict{font-weight:700; color:var(--accent)}
+  .race .bets-rest p:last-child{text-align:right}
+
+  .race .finish-form{display:grid; grid-template-columns:repeat(3,1fr); gap:10px}
+  .race .finish-form label{font-size:14px; color:var(--muted)}
+  .race .finish-form select{
+    display:block; width:100%; min-height:44px; margin-top:2px; padding:6px 8px; font:inherit;
+    color:var(--text); background:var(--bg); border:1px solid var(--border); border-radius:8px;
+  }
+  .race .finish-result{display:flex; gap:10px; margin-top:12px}
+  .race .finish-result>*{flex:1}
+  .race .finish-result div{border:1px solid var(--border); border-radius:8px; padding:8px 14px}
+  .race .finish-result div p{margin:2px 0}
+  .race .finish-result .ai{font-size:13px; color:var(--muted)}
+  .race .finish-result .hit{font-weight:700; color:var(--accent)}
+  .race .finish-result .skipped{font-size:13px; color:var(--muted)}
+
+  @media (max-width:560px){
+    .race th,.race td{padding:7px 6px}
+    .race .horse{padding:10px 12px 4px}
+    .race .finish-form{grid-template-columns:1fr}
+  }
+  @media print{
+    .race .tab[hidden]{display:block !important}
+    .race .tabs.ready h3{display:block}
+    .race [role=tablist],.race .finish{display:none}
+  }

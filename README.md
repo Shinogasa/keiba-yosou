@@ -12,8 +12,9 @@ JRA の G1 を対象に、2つの AI（Muse と Claude）がそれぞれ予想�
 - `workflow.md` — 予想フローの手順書（Step 0〜7、情報源、改訂履歴、仮説バックログ）
 - `template.md` — レースごとの予想記録のテンプレート
 - `article-template.md` — 記事のテンプレート
-- `layouts/`・`static/`・`hugo.toml` — サイトの見た目と設定（Hugo）
-- `scripts/` — 記事と収支表の検査（金額、免責、更新履歴、引用、非公開側のファイルの混入など）と、その自己テスト
+- `layouts/`・`static/`・`hugo.toml` — サイトの見た目と設定（Hugo）。front matter に `layout: reasoning` がある記事は、`layouts/races/reasoning.html` の表示になる
+- `hugo.sample.toml` — 記事の表示の見本を手元で見るための設定。`hugo server --config hugo.toml,hugo.sample.toml` で、`/races/` に見本が2本加わる
+- `scripts/` — 記事と収支表の検査（金額、免責、更新履歴、引用、非公開側のファイルの混入、発走後の印と買い目の変更など）と、その自己テスト
 - `.github/workflows/check.yml` — 検査を CI で動かし、`main` に入ったらサイトのデプロイを起動する
 
 ## 運用

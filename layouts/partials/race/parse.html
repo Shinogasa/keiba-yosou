@@ -1,0 +1,88 @@
+{{- /* 記事の Markdown（正本）から、表示に使う値を読む。引数: ページ
+     読めないものは空や ok=false で返し、足りない内容を補わない。ビルドも止めない。
+     warnings は scripts/check_render.py が CI の警告に出す */ -}}
+{{- $sections := partial "race/split.html" (dict "text" .RawContent "mark" "## ") -}}
+{{- /* 同じ見出しが2回あれば、本文をつなぐ */ -}}
+{{- $h2 := dict -}}{{- range $sections -}}{{- $h2 = merge $h2 (dict .name (trim (printf "%s\n\n%s" (index $h2 .name | default "") .body) "\n")) -}}{{- end -}}
+{{- $marked := `[◎○▲△☆注]` -}}
+{{- $ais := slice -}}
+{{- $warnings := slice -}}
+{{- range $ai := slice "Muse" "Claude" -}}
+  {{- $body := index $h2 (printf "%s の予想" $ai) | default "" -}}
+  {{- $parts := partial "race/split.html" (dict "text" $body "mark" "### ") -}}
+  {{- $h3 := dict -}}{{- range $parts -}}{{- $h3 = merge $h3 (dict .name (trim (printf "%s\n\n%s" (index $h3 .name | default "") .body) "\n")) -}}{{- end -}}
+
+  {{- /* 印。取り消し線があれば、変える前の印を was に残す。mark が空なら印を外した馬 */ -}}
+  {{- $marks := slice -}}{{- $rows := 0 -}}
+  {{- range split (index $h3 "印" | default "") "\n" -}}
+    {{- $raw := . -}}
+    {{- if and (hasPrefix $raw "|") (not (findRE `^\|(\s*:?-+:?\s*\||\s*印\s*\|)` $raw 1)) -}}
+      {{- $rows = add $rows 1 -}}
+      {{- $was := "" -}}{{- with findRESubmatch (printf `^\|\s*~~(%s)~~` $marked) $raw 1 -}}{{- $was = index . 0 1 -}}{{- end -}}
+      {{- $m := findRESubmatch (printf `^\|\s*(%s?)\s*\|\s*(\d{1,2})\s*\|\s*([^|]+?)\s*\|` $marked) (replaceRE `~~[^~]*~~` "" $raw) 1 -}}
+      {{- if and $m (or $was (index $m 0 1)) -}}
+        {{- $marks = $marks | append (dict "mark" (index $m 0 1) "was" $was "no" (int (strings.TrimLeft "0" (index $m 0 2))) "name" (index $m 0 3)) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+
+  {{- $pace := dict -}}
+  {{- range findRESubmatch `(?m)^- (ペース|有利な位置)：(.+)$` (index $h3 "展開の想定" | default "") -}}
+    {{- $pace = merge $pace (dict (index . 1) (index . 2)) -}}
+  {{- end -}}
+
+  {{- /* 買い目。「組み合わせ」と「金額」の2行で1組。片方しか無いものも落とさず、読めない組として残す */ -}}
+  {{- $bets := index $h3 "買い目" | default "" -}}
+  {{- $tickets := slice -}}{{- $combo := "" -}}
+  {{- range split $bets "\n" -}}
+    {{- with findRESubmatch `^- 組み合わせ：\s*(.*?)\s*$` . 1 -}}
+      {{- if $combo -}}{{- $tickets = $tickets | append (partial "race/ticket.html" (dict "combo" $combo "amount" "")) -}}{{- end -}}
+      {{- $combo = index . 0 1 -}}
+    {{- end -}}
+    {{- with findRESubmatch `^- 金額：\s*(.*?)\s*$` . 1 -}}
+      {{- $tickets = $tickets | append (partial "race/ticket.html" (dict "combo" $combo "amount" (index . 0 1))) -}}{{- $combo = "" -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if $combo -}}{{- $tickets = $tickets | append (partial "race/ticket.html" (dict "combo" $combo "amount" "")) -}}{{- end -}}
+  {{- $total := 0 -}}
+  {{- with findRESubmatch `(?m)^合計：\s*([\d,]+)円` (replaceRE `~~[^~]*~~` "" $bets) 1 -}}{{- $total = int (strings.TrimLeft "0" (replace (index . 0 1) "," "")) -}}{{- end -}}
+
+  {{- $published := gt (len $marks) 0 -}}
+  {{- if ne $rows (len $marks) -}}{{- $warnings = $warnings | append (printf "%s の印の表に、読めない行が%d行ある" $ai (sub $rows (len $marks))) -}}{{- end -}}
+  {{- if $published -}}
+    {{- $need := slice "決め手" "展開の想定" "根拠" -}}
+    {{- if $tickets -}}{{- $need = $need | append "当日の変更" "買い方の想定" -}}{{- end -}}
+    {{- range $need -}}{{- if not (index $h3 .) -}}{{- $warnings = $warnings | append (printf "%s に「### %s」が無い" $ai .) -}}{{- end -}}{{- end -}}
+    {{- range slice "ペース" "有利な位置" -}}{{- if and (index $h3 "展開の想定") (not (index $pace .)) -}}{{- $warnings = $warnings | append (printf "%s の「展開の想定」に「- %s：」の行が無い" $ai .) -}}{{- end -}}{{- end -}}
+    {{- range $marks -}}
+      {{- $first := .was | default .mark -}}
+      {{- if and (in (slice "◎" "○" "▲") $first) (not (findRE (printf `(?m)^#### %s ?0?%d(\D|$)` $marked .no) (index $h3 "根拠" | default "") 1)) -}}
+        {{- $warnings = $warnings | append (printf "%s の根拠に「#### %s %d %s」の見出しが無い" $ai $first .no .name) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- range $tickets -}}{{- if .why -}}{{- $warnings = $warnings | append (printf "%s の買い目「%s」：%s" $ai (.text | default .amountText) .why) -}}{{- end -}}{{- end -}}
+
+  {{- $ais = $ais | append (dict "ai" $ai "published" $published "parts" $parts "h3" $h3
+    "intro" (trim (index (split (printf "\n%s" $body) "\n### ") 0) " \r\n")
+    "marks" $marks "pace" $pace "tickets" $tickets "total" $total "pending" (in $bets "買い目：未着")) -}}
+{{- end -}}
+
+{{- $order := dict -}}
+{{- $result := index $h2 "結果" | default "" -}}
+{{- range split $result "\n" -}}
+  {{- if findRE `^- (着順|4着以下)：` . 1 -}}
+    {{- range findRESubmatch `(\d{1,2})着 (\d{1,2}) ([^（、\s]+)` . -}}
+      {{- $order = merge $order (dict (printf "%02d" (int (strings.TrimLeft "0" (index . 2)))) (dict "place" (int (strings.TrimLeft "0" (index . 1))) "name" (index . 3))) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if and $result (ne $result "（発走前）") (not $order) -}}{{- $warnings = $warnings | append "結果に「- 着順：1着 13 馬名、…」の行が無い" -}}{{- end -}}
+
+{{- $field := 0 -}}
+{{- with findRESubmatch `(?m)^- 頭数：(\d+)頭` (index $h2 "レース概要" | default "") 1 -}}{{- $field = int (strings.TrimLeft "0" (index . 0 1)) -}}{{- end -}}
+{{- if not $field -}}{{- $warnings = $warnings | append "レース概要に「- 頭数：N頭」の行が無い" -}}{{- end -}}
+{{- if not .Params.race_start -}}{{- $warnings = $warnings | append "front matter に race_start が無い（発走後に印と買い目が変わっていないかを確かめられない）" -}}{{- end -}}
+
+{{- return (dict "sections" $sections "h2" $h2 "intro" (index (split (printf "\n%s" .RawContent) "\n## ") 0)
+  "ais" $ais "order" $order "field" $field "warnings" $warnings) -}}

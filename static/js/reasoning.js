@@ -1,18 +1,27 @@
 // レース記事の新しい表示（layouts/races/reasoning.html）で使う。
-// 動かない環境では、2つの AI が縦に並び、着順確認は出ない。
+// 動かない環境では、2つの AI が縦に並び、着順の試し計算は出ない。
 (() => {
-  // タブ
-  const box = document.querySelector("[data-tabs]");
-  if (box) {
+  // タブ。予想と振り返りの2か所にあり、片方で選んだ AI を、もう片方でも出す
+  const groups = [...document.querySelectorAll("[data-tabs]")].map((box) => {
     const panels = [...box.querySelectorAll(".tab")];
     const list = document.createElement("div");
     list.setAttribute("role", "tablist");
     list.setAttribute("aria-label", "予想した AI");
-    const show = (i) => panels.forEach((panel, j) => {
-      panel.hidden = i !== j;
-      list.children[j].setAttribute("aria-selected", String(i === j));
-      list.children[j].tabIndex = i === j ? 0 : -1;
-    });
+    return { box, panels, list };
+  });
+  const show = (ai) => groups.forEach(({ panels, list }) => panels.forEach((panel, i) => {
+    const on = panel.dataset.label === ai;
+    panel.hidden = !on;
+    list.children[i].setAttribute("aria-selected", String(on));
+    list.children[i].tabIndex = on ? 0 : -1;
+  }));
+  // 下のタブを押すと、上のタブの中身の長さも変わる。押したタブが画面の同じ位置に残るようにする
+  const choose = (list, ai) => {
+    const before = list.getBoundingClientRect().top;
+    show(ai);
+    scrollBy({ top: list.getBoundingClientRect().top - before, behavior: "instant" });
+  };
+  groups.forEach(({ box, panels, list }) => {
     panels.forEach((panel, i) => {
       const tab = document.createElement("button");
       tab.type = "button";
@@ -22,24 +31,33 @@
       tab.setAttribute("aria-controls", panel.id);
       panel.setAttribute("role", "tabpanel");
       panel.setAttribute("aria-labelledby", tab.id);
-      tab.addEventListener("click", () => show(i));
+      tab.addEventListener("click", () => choose(list, panel.dataset.label));
       tab.addEventListener("keydown", (e) => {
         if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
         const next = (i + (e.key === "ArrowRight" ? 1 : panels.length - 1)) % panels.length;
-        show(next);
-        list.children[next].focus();
+        choose(list, panels[next].dataset.label);
+        list.children[next].focus({ preventScroll: true });
       });
       list.append(tab);
     });
     box.prepend(list);
     box.classList.add("ready");
-    // …/#claude のように開いたら、そのタブを出す
-    const fromHash = () => panels.findIndex((panel) => `#${panel.id}` === location.hash);
-    show(Math.max(0, fromHash()));
-    addEventListener("hashchange", () => { if (fromHash() >= 0) show(fromHash()); });
+  });
+  if (groups.length) {
+    // …/#claude や …/#claude-review のように開いたら、その AI を出して、そこへ移る
+    const fromHash = () => groups.flatMap((g) => g.panels).find((panel) => `#${panel.id}` === location.hash);
+    const follow = () => {
+      const panel = fromHash();
+      if (!panel) return;
+      show(panel.dataset.label);
+      panel.scrollIntoView();
+    };
+    show(groups[0].panels[0].dataset.label);
+    follow();
+    addEventListener("hashchange", follow);
   }
 
-  // 着順確認
+  // 着順の試し計算（結果が出る前だけ）
   const source = document.getElementById("race-data");
   const section = document.getElementById("finish");
   if (!source || !section) return;
@@ -76,7 +94,6 @@
     const select = document.createElement("select");
     select.append(new Option("選ぶ", ""));
     for (let no = 1; no <= last; no++) select.append(new Option(`${no} ${race.names[pad(no)] || ""}`.trim(), pad(no)));
-    select.value = race.top[place] || "";
     select.addEventListener("change", draw);
     label.append(`${place}着`, select);
     form.append(label);

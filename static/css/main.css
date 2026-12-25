@@ -106,6 +106,8 @@
   .race .legend .same{background:var(--accent-soft)}
   .race .legend .split{background:var(--split-soft)}
 
+  /* スクロール位置は reasoning.js が合わせる。ブラウザの自動調整と二重にしない */
+  .race{overflow-anchor:none}
   .race [role=tablist]{display:flex; gap:8px; border-bottom:2px solid var(--accent); margin:16px 0 20px}
   .race [role=tab]{
     flex:1; min-height:44px; font:inherit; color:var(--muted); cursor:pointer; background:var(--notice-bg);
@@ -113,6 +115,8 @@
   }
   .race [role=tab][aria-selected=true]{background:var(--accent); border-color:var(--accent); color:var(--bg); font-weight:700}
   .race [role=tab]:focus-visible{outline:3px solid var(--split-line); outline-offset:2px}
+  /* …/#claude で開いたとき、タブのボタンまで見せる */
+  .race .tab{scroll-margin-top:84px}
   .race .tabs.ready h3{display:none}
   .race h3{font-size:19px; margin:36px 0 8px}
   .race h4{font-size:17px; margin:32px 0 8px; padding-bottom:4px; border-bottom:1px solid var(--border)}
@@ -130,7 +134,10 @@
   .race .bets th{white-space:nowrap}
   .race .bets .num{width:8em; white-space:normal}
   .race .bets del{display:block}
-  .race .bets td.num small{display:block; font-size:12px; color:var(--muted)}
+  .race .bets .verdict{width:6.6em; text-align:right}
+  .race .bets td small{display:block; font-size:12px; color:var(--muted)}
+  .race .bets .hit>*{background:var(--accent-soft)}
+  .race .bets .hit .verdict{font-weight:700; color:var(--accent)}
   .race .bets-rest p:last-child{text-align:right}
 
   .race .finish-form{display:grid; grid-template-columns:repeat(3,1fr); gap:10px}

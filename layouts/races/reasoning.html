@@ -1,5 +1,6 @@
 {{- /* レース記事の新しい表示。front matter に `layout: reasoning` がある記事だけが使う。
      記事の Markdown を見出しで切り分け、決まった場所に1回ずつ置く。知らない見出しも捨てずに最後に出す。
+     結果と振り返りは、予想を読み終えた後に出す。先に見えると、予想を結果込みで読むことになるため。
      両 AI の節か結果の見出しが無い記事は、今までどおりの表示に戻す */ -}}
 {{ define "main" }}
 {{- $page := . -}}
@@ -21,22 +22,21 @@
 {{ with index $d.h2 "レース概要" }}<h2 id="overview">レース概要</h2>
 {{ $page.RenderString $md . }}{{ end }}
 
-{{- /* 差分サマリー。どちらかの AI が印を付けた馬と、3着までに来た馬を、馬番の順に並べる */}}
+{{- /* 差分サマリー。どちらかの AI が印を付けた馬を、馬番の順に並べる */}}
 <h2 id="diff">2つの予想の違い</h2>
 {{- $rows := dict -}}
 {{- range $a := $d.ais }}{{ range .marks }}
   {{- $k := printf "%02d" .no -}}
   {{- $rows = merge $rows (dict $k (merge (index $rows $k | default dict) (dict "name" .name $a.ai .))) -}}
 {{- end }}{{ end -}}
-{{- range $k, $v := $d.order }}{{ if and (le $v.place 3) (not (index $rows $k)) }}{{ $rows = merge $rows (dict $k (dict "name" $v.name)) }}{{ end }}{{ end }}
+
 <table class="diff">
-<thead><tr><th class="num">馬番</th><th>馬名</th>{{ range $d.ais }}<th class="mark">{{ .ai }}</th>{{ end }}{{ if $d.order }}<th class="num">着順</th>{{ end }}</tr></thead>
+<thead><tr><th class="num">馬番</th><th>馬名</th>{{ range $d.ais }}<th class="mark">{{ .ai }}</th>{{ end }}</tr></thead>
 <tbody>
 {{- range $k, $r := $rows }}
 {{- $m := (index $r "Muse" | default dict).mark }}{{ $c := (index $r "Claude" | default dict).mark }}
 <tr{{ if and $m $c }} class="{{ cond (eq $m $c) "same" "split" }}"{{ end }}><td class="num">{{ int (strings.TrimLeft "0" $k) }}</td><td>{{ $r.name }}</td>
-{{- range $a := $d.ais }}<td class="mark">{{ if not .published }}<small>未掲載</small>{{ else }}{{ with index $r .ai }}{{ with .was }}<del>{{ . }}</del>→{{ end }}{{ .mark | default "―" }}{{ else }}―{{ end }}{{ end }}</td>{{ end }}
-{{- if $d.order }}<td class="num">{{ with index $d.order $k }}{{ if le .place 3 }}<strong>{{ .place }}</strong>{{ else }}{{ .place }}{{ end }}{{ end }}</td>{{ end }}</tr>
+{{- range $a := $d.ais }}<td class="mark">{{ if not .published }}<small>未掲載</small>{{ else }}{{ with index $r .ai }}{{ with .was }}<del>{{ . }}</del>→{{ end }}{{ .mark | default "―" }}{{ else }}―{{ end }}{{ end }}</td>{{ end }}</tr>
 {{- end }}
 </tbody></table>
 <p class="legend"><span class="same">同じ印</span><span class="split">印が割れた</span>色なしは、印を付けたのが片方だけ、またはどちらも無印</p>
@@ -48,10 +48,6 @@
 {{- end }}
 <tr><th>買い目の合計</th>{{ range $d.ais }}<td>{{ if .total }}{{ .total | lang.FormatNumber 0 }}円{{ else if and .published .pending }}未着{{ else }}未掲載{{ end }}</td>{{ end }}</tr>
 </tbody></table>
-{{ with index $d.h2 "2つの予想の違い" }}{{ if not (findRE $todo . 1) }}{{ $page.RenderString $md . }}{{ end }}{{ end }}
-
-{{ with index $d.h2 "結果" }}{{ if not (findRE $todo . 1) }}<h2 id="result">結果</h2>
-{{ $page.RenderString $md . }}{{ end }}{{ end }}
 
 <h2 id="reasoning">それぞれの考え方</h2>
 <div class="tabs" data-tabs>
@@ -65,7 +61,7 @@
 {{ with .intro }}{{ $page.RenderString $md . }}{{ end }}
 {{- range $name := $known }}
 {{- $body := index $a.h3 $name | default "" }}
-{{- if not (findRE $todo $body 1) }}
+{{- if and (not (findRE $todo $body 1)) (ne $name "レース後の振り返り") }}
 {{- if eq $name "印" }}
 {{ with trim (replaceRE `(?m)^\|.*$` "" $body) "\r\n " }}{{ $page.RenderString $md . }}{{ end }}
 {{- else if eq $name "根拠" }}
@@ -116,21 +112,61 @@
 {{- end }}
 </div>
 
-{{- /* 着順確認。JavaScript が動くときだけ出す。計算に使うデータは、上の表と同じところから作る */}}
+{{- /* 着順の試し計算。結果が出るまでの間、JavaScript が動くときだけ出す */}}
+{{- if not $d.order }}
 <section id="finish" class="finish" hidden>
-<h2>着順から当たる券種を見る</h2>
+<h2>もしこの着順なら、どの買い目が当たる？</h2>
 <div data-finish></div>
 </section>
+{{- end }}
 {{- $data := slice -}}
 {{- range $d.ais }}
   {{- $t := slice }}{{ range .tickets }}{{ if not .void }}{{ $t = $t | append (dict "ok" .ok "kind" .kind "combos" .combos) }}{{ end }}{{ end }}
   {{- $data = $data | append (dict "ai" .ai "tickets" $t) }}
 {{- end -}}
-{{- $names := dict }}{{ range $k, $v := $d.order }}{{ $names = merge $names (dict $k $v.name) }}{{ end -}}
+{{- $names := dict -}}
 {{- range $k, $r := $rows }}{{ $names = merge $names (dict $k $r.name) }}{{ end -}}
-{{- $top := dict }}{{ range $k, $v := $d.order }}{{ if le $v.place 3 }}{{ $top = merge $top (dict (string $v.place) $k) }}{{ end }}{{ end }}
-<script type="application/json" id="race-data">{{ dict "file" .File.Path "field" $d.field "names" $names "top" $top "ais" $data "warnings" $d.warnings | jsonify | safeJS }}</script>
+{{- /* scripts/check_render.py もこのデータを読むので、結果が出た後も埋め込む */}}
+<script type="application/json" id="race-data">{{ dict "file" .File.Path "field" $d.field "names" $names "ais" $data "warnings" $d.warnings | jsonify | safeJS }}</script>
 <script src="{{ "js/reasoning.js" | relURL }}" defer></script>
+
+{{ with index $d.h2 "結果" }}{{ if not (findRE $todo . 1) }}<h2 id="result">結果</h2>
+{{ $page.RenderString $md . }}{{ end }}{{ end }}
+
+{{- $reviewed := false }}
+{{- range $d.ais }}{{ if not (findRE $todo (index .h3 "レース後の振り返り" | default "") 1) }}{{ $reviewed = true }}{{ end }}{{ end }}
+{{- if or $d.order $reviewed }}
+<h2 id="review">それぞれの振り返り</h2>
+<div class="tabs" data-tabs>
+{{- range $a := $d.ais }}
+<section class="tab" id="{{ .ai | lower }}-review" data-label="{{ .ai }}">
+<h3>{{ .ai }} の振り返り</h3>
+{{- if $d.order }}
+<h4>買い目がどうなったか</h4>
+{{- if .tickets }}
+<table class="bets">
+<thead><tr><th>券種</th><th>組み合わせ</th><th class="verdict">結果</th></tr></thead>
+<tbody>
+{{- range .tickets }}{{ if not .void }}
+{{- $v := partial "race/verdict.html" (dict "ticket" . "order" $d.order "field" $d.field) }}
+<tr{{ if $v.hits }} class="hit"{{ end }}>{{ if .ok }}<th>{{ .kind }}</th><td>{{ .picks }}{{ with $v.hits }}<small>当たった組：{{ delimit . "、" }}</small>{{ end }}</td>{{ else }}<td colspan="2">{{ $page.RenderString .text }}</td>{{ end }}<td class="verdict">{{ $v.text }}</td></tr>
+{{- end }}{{ end }}
+</tbody></table>
+{{- else }}
+<p>買い目は未掲載</p>
+{{- end }}
+{{- end }}
+{{- with index .h3 "レース後の振り返り" }}{{ if not (findRE $todo . 1) }}
+<h4>レース後の振り返り</h4>
+{{ $page.RenderString $md . }}
+{{- end }}{{ end }}
+</section>
+{{- end }}
+</div>
+{{- end }}
+
+{{ with index $d.h2 "2つの予想の違い" }}{{ if not (findRE $todo . 1) }}<h2 id="diff-after">レース後に見た、2つの予想の違い</h2>
+{{ $page.RenderString $md . }}{{ end }}{{ end }}
 
 {{ range $d.sections }}{{ if not (in (slice "レース概要" "2つの予想の違い" "結果" "Muse の予想" "Claude の予想") .name) }}
 <h2>{{ .name }}</h2>

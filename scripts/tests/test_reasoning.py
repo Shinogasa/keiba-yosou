@@ -106,6 +106,93 @@ class TestReasoningPage(ReasoningTestCase):
         self.assertEqual(len(data["ais"][0]["tickets"]), 4)
         self.assertEqual(data["warnings"], [])
 
+    def finish(self, top, rest="4着 2 テストデルタ、5着 14 テストイプシロン、6着 6 テストゼータ"):
+        """結果の欄に着順を書く。"""
+        self.sb.edit(ARTICLE, "（発走前）\n", f"- 着順：{top}\n- 4着以下：{rest}\n")
+
+    def verdicts(self):
+        """Muse の買い目の当たり外れ。"""
+        html = self.build()
+        panel = html[html.index('id="muse-review"'):html.index('id="claude-review"')]
+        return re.findall(r'<td class="verdict">(.*?)</td>', panel)
+
+    def assertOrder(self, html, *parts):
+        at = [html.index(part) for part in parts]
+        self.assertEqual(at, sorted(at), parts)
+
+    # 結果は、予想を読み終えた後に出す
+    def test_result_comes_after_reasoning(self):
+        self.install("post")
+        html = self.build()
+        self.assertOrder(html, 'id="overview"', 'id="diff"', 'id="reasoning"', 'id="claude"', 'id="result"',
+                         'id="review"', 'id="muse-review"', "買い目の合計4,900円に対して払戻は0円",
+                         'id="claude-review"', "見落とし：6 ロンドンガーズ", 'id="diff-after"', "順序が逆だった", "<h2>出典</h2>")
+        self.assertEqual(html.count("買い目の合計4,900円に対して払戻は0円"), 1)
+        before = html[html.index('id="diff"'):html.index('id="reasoning"')]
+        self.assertNotIn("着順", before)
+        self.assertNotIn("ディープリメンバー", before)
+        self.assertNotIn('id="finish"', html)
+
+    def test_before_the_race(self):
+        self.install()
+        html = self.build()
+        for part in ('id="result"', 'id="review"', 'id="diff-after"', "レース後に書き足します"):
+            self.assertNotIn(part, html)
+        self.assertOrder(html, 'id="reasoning"', 'id="finish"', "<h2>出典</h2>")
+
+    # 結果だけ先に書いた記事でも、買い目がどうなったかは出す
+    def test_review_not_written_yet(self):
+        self.install()
+        self.finish("1着 11 テストアルファ、2着 4 テストベータ、3着 8 テストガンマ")
+        self.assertEqual(self.verdicts(), ["当たり"] * 5)
+        html = self.build()
+        self.assertIn("当たった組：4 − 11、8 − 11", html)
+        self.assertIn("当たった組：11 → 4 → 8", html)
+        self.assertIn("買い目は未掲載", html[html.index('id="claude-review"'):])
+
+    def test_verdict_by_kind(self):
+        cases = (
+            # 1着から順に 11、4、8
+            ("1着 11 A、2着 4 B、3着 8 C", (
+                ("単勝 11", "当たり"), ("単勝 4", "外れ"), ("複勝 8", "当たり"), ("複勝 2", "外れ"),
+                ("馬連 4 − 11", "当たり"), ("馬連 8 − 11", "外れ"), ("ワイド 4 − 8", "当たり"), ("ワイド 2 − 11", "外れ"),
+                ("馬単 11 → 4", "当たり"), ("馬単 4 → 11", "外れ"), ("3連複 4 − 8 − 11", "当たり"), ("3連複 2 − 4 − 11", "外れ"),
+                ("3連単 11 → 4 → 8", "当たり"), ("3連単 11 → 8 → 4", "外れ"), ("枠連 1 − 3", "判定できない"),
+                # 着順に無い馬は、取り消し（返還）かもしれないので外れと決めない
+                ("ワイド 11 − 16", "判定できない"))),
+            # 3着が同着。3着どうしのワイドは当たらない
+            ("1着 11 A、2着 4 B、3着 8 C、3着 2 D", (
+                ("複勝 2", "当たり"), ("ワイド 2 − 8", "外れ"), ("ワイド 2 − 11", "当たり"),
+                ("3連複 2 − 4 − 11", "当たり"), ("3連単 11 → 4 → 2", "当たり"), ("3連複 2 − 8 − 11", "外れ"))),
+            # 1着が同着
+            ("1着 11 A、1着 4 B、3着 8 C", (
+                ("単勝 4", "当たり"), ("馬連 4 − 11", "当たり"), ("馬単 4 → 11", "当たり"), ("馬単 11 → 4", "当たり"),
+                ("馬単 11 → 8", "外れ"), ("3連単 4 → 11 → 8", "当たり"))),
+            # 3着までそろっていない
+            ("1着 11 A、2着 4 B", (("単勝 11", "判定できない"),)),
+        )
+        for top, tickets in cases:
+            for combo, expected in tickets:
+                with self.subTest(top=top, combo=combo):
+                    self.install()
+                    self.set_ticket(combo)
+                    rest = "5着 14 E" if " 2 D" in top else "4着 2 D、5着 14 E"
+                    self.finish(top, rest)
+                    self.assertEqual(self.verdicts(), [expected])
+
+    def test_place_bet_in_small_field(self):
+        self.install()
+        self.set_ticket("複勝 8")
+        self.sb.edit(ARTICLE, "- 頭数：16頭", "- 頭数：7頭")
+        self.finish("1着 11 A、2着 4 B、3着 8 C")
+        self.assertEqual(self.verdicts(), ["外れ"])
+
+    def test_unreadable_ticket_has_no_verdict(self):
+        self.install()
+        self.set_ticket("変な券 1")
+        self.finish("1着 11 A、2着 4 B、3着 8 C")
+        self.assertEqual(self.verdicts(), ["判定できない"])
+
     def test_unknown_heading_is_kept(self):
         self.install()
         self.sb.edit(ARTICLE, "### 当日の変更\n", "### 思いつき\n\n知らない見出しの文。\n\n### 当日の変更\n")

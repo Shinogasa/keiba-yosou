@@ -72,8 +72,8 @@ jobs:
       - name: サイトのビルド
         run: hugo --destination public
 
-      # 警告を PR の画面に注記するだけで、落とさない。買い目を足すのは発走の直前で、
-      # 検査が落ちると配信も始まらないため。
+      # 警告を PR の画面に注記するだけで、CI を落とさない。買い目を足すのは発走の直前で、
+      # CI が落ちると記事の配信も始まらないため。
       - name: 新しい表示の読み取り（警告だけ）
         continue-on-error: true
         run: python3 scripts/check_render.py

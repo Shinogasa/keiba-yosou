@@ -140,14 +140,10 @@
 {{- if $d.order }}
 <h4>買い目がどうなったか</h4>
 {{- if .tickets }}
-<table class="bets">
-<thead><tr><th>券種</th><th>組み合わせ</th><th class="verdict">結果</th></tr></thead>
-<tbody>
 {{- range .tickets }}{{ if not .void }}
 {{- $v := partial "race/verdict.html" (dict "ticket" . "order" $d.order "field" $d.field) }}
-<tr{{ if $v.hits }} class="hit"{{ end }}>{{ if .ok }}<th>{{ .kind }}</th><td>{{ .picks }}{{ with $v.hits }}<small>当たった組：{{ delimit . "、" }}</small>{{ end }}</td>{{ else }}<td colspan="2">{{ $page.RenderString .text }}</td>{{ end }}<td class="verdict">{{ $v.text }}</td></tr>
+{{ partial "race/card.html" (dict "page" $page "ticket" . "names" $names "order" $d.order "verdict" $v) }}
 {{- end }}{{ end }}
-</tbody></table>
 {{- else }}
 <p>買い目は未掲載</p>
 {{- end }}

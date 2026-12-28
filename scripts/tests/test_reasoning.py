@@ -205,7 +205,7 @@ class TestReasoningPage(ReasoningTestCase):
         """Muse の買い目の当たり外れ。"""
         html = self.build()
         panel = html[html.index('id="muse-review"'):html.index('id="claude-review"')]
-        return re.findall(r'<td class="verdict">(.*?)</td>', panel)
+        return re.findall(r'<span class="verdict">(.*?)</span>', panel)
 
     def assertOrder(self, html, *parts):
         at = [html.index(part) for part in parts]
@@ -270,6 +270,57 @@ class TestReasoningPage(ReasoningTestCase):
                     rest = "5着 14 E" if " 2 D" in top else "4着 2 D、5着 14 E"
                     self.finish(top, rest)
                     self.assertEqual(self.verdicts(), [expected])
+
+    def placed(self, combo, top, rest="4着 2 D、5着 14 E", field=16, points=1):
+        """振り返りのカード1枚を、(当たったか, [(馬番, 着順の札, 塗るか), ...]) で返す。"""
+        self.install()
+        self.set_ticket(combo, f"{points * 100}円（各100円×{points}点）")
+        self.sb.edit(ARTICLE, "- 頭数：16頭", f"- 頭数：{field}頭")
+        self.finish(top, rest)
+        card, = self.cards(self.build(), "muse-review")
+        return card["hit"], [(no, place, on) for _, picks in card["legs"] for no, _, place, on in picks]
+
+    def test_review_card_marks_placed_horses(self):
+        plain, tie = "1着 11 A、2着 4 B、3着 8 C", "1着 11 A、2着 4 B、3着 8 C、3着 2 D"
+        for combo, points, top, field, expected in (
+            ("ワイド 11 − 4・14", 2, plain, 16, (True, [("11", "1", True), ("4", "2", True), ("14", "", False)])),
+            # 外れた買い目でも、来た馬は塗る
+            ("ワイド 11 − 14", 1, plain, 16, (False, [("11", "1", True), ("14", "", False)])),
+            # 馬連の対象は2着まで。3着の馬は札だけ
+            ("馬連 11 − 8", 1, plain, 16, (False, [("11", "1", True), ("8", "3", False)])),
+            # 3連単は、段と同じ着順に来た馬だけを塗る
+            ("3連単 11 → 4・8 → 4・8", 2, plain, 16,
+             (True, [("11", "1", True), ("4", "2", True), ("8", "3", False), ("4", "2", False), ("8", "3", True)])),
+            ("3連単 11 → 4・8", 2, plain, 16, (True, [("11", "1", True), ("4", "2", True), ("8", "3", True)])),
+            # 3着が同着
+            ("3連単 11 → 4 → 2・8", 2, tie, 16,
+             (True, [("11", "1", True), ("4", "2", True), ("2", "3", True), ("8", "3", True)])),
+            # 7頭以下の複勝は2着まで
+            ("複勝 8", 1, plain, 7, (False, [("8", "3", False)])),
+            # 着順に無い馬がいると判定できないので、塗らない
+            ("ワイド 11 − 16", 1, plain, 16, (False, [("11", "1", False), ("16", "", False)])),
+            ("3連単 11 → 4 → 16", 1, plain, 16, (False, [("11", "1", False), ("4", "2", False), ("16", "", False)])),
+            # 枠連の番号は枠番なので、札も付けない
+            ("枠連 4 − 8", 1, plain, 16, (False, [("4", "", False), ("8", "", False)])),
+        ):
+            with self.subTest(combo=combo, field=field):
+                rest = "5着 14 E" if top == tie else "4着 2 D、5着 14 E"
+                self.assertEqual(self.placed(combo, top, rest, field, points), expected)
+
+    # 取り消し線がある買い目は元の文で出し、買い目ごと取り消したものは出さない
+    def test_review_card_of_changed_tickets(self):
+        self.install()
+        self.finish("1着 11 テストアルファ、2着 4 テストベータ、3着 8 テストガンマ")
+        cards = self.cards(self.build(), "muse-review")
+        self.assertEqual([c["hit"] for c in cards], [True] * 5)
+        self.assertIn("<del>ワイド 11 − 2・4</del> ワイド 11 − 4・8", cards[0]["html"])
+        self.assertIn("当たった組：4 − 11、8 − 11", cards[0]["html"])
+        self.assertNotIn("円", "".join(c["html"] for c in cards[:4]))
+        self.sb.edit(ARTICLE, "- 組み合わせ：複勝 8\n- 金額：800円（各800円×1点）",
+                     "- 組み合わせ：~~複勝 8~~\n- 金額：~~800円（各800円×1点）~~")
+        html = self.build()
+        self.assertEqual(len(self.cards(html, "muse")), 5)
+        self.assertEqual(len(self.cards(html, "muse-review")), 4)
 
     def test_place_bet_in_small_field(self):
         self.install()

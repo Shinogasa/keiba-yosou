@@ -1,6 +1,7 @@
 {{- /* 買い目1組が当たったかを、着順から判定する。同着も扱う。
      引数: dict "ticket" race/ticket.html の戻り値 "order" 馬番 → dict place name "field" 頭数
      戻り値: dict text（当たり・外れ・判定できない） hits（当たった組。表示用の文字列）
+       tops（券種の対象になる着順。小さい順。例 1,2,3。判定できないなら空。カードで馬番を塗る条件に使う）
        枠連は枠番が要るので判定しない。着順に無い馬は、取り消し（返還）と区別できないので、外れと決めない */ -}}
 {{- $t := .ticket -}}{{- $order := .order -}}{{- $field := .field -}}
 {{- $sizes := dict "単勝" 1 "馬連" 2 "馬単" 2 "3連複" 3 "3連単" 3 -}}
@@ -30,4 +31,11 @@
     {{- if $hit -}}{{- $hits = $hits | append (delimit $nos (cond $ordered " → " " − ")) -}}{{- end -}}
   {{- end -}}
 {{- end -}}
-{{- return (dict "hits" $hits "text" (cond (gt (len $hits) 0) "当たり" (cond (and $known (not $missing)) "外れ" "判定できない"))) -}}
+{{- $text := cond (gt (len $hits) 0) "当たり" (cond (and $known (not $missing)) "外れ" "判定できない") -}}
+{{- $tops := slice -}}
+{{- if ne $text "判定できない" -}}
+  {{- $size := index $sizes $t.kind | default 3 -}}
+  {{- if eq $t.kind "複勝" -}}{{- $size = cond (ge $field 8) 3 2 -}}{{- end -}}
+  {{- $tops = first $size $all -}}
+{{- end -}}
+{{- return (dict "hits" $hits "text" $text "tops" $tops) -}}

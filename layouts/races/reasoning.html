@@ -81,7 +81,7 @@
 {{- end }}
 {{- else if eq $name "買い目" }}
 <h4>買い目</h4>
-{{- $lines := `(?m)^- (組み合わせ|金額)：.*$` }}
+{{- $lines := `(?m)^- (組み合わせ|金額)[：:].*$` }}
 {{- $around := split (replaceRE $lines "\x00" $body) "\x00" }}
 {{ if $a.tickets }}{{ with trim (index $around 0) "\r\n " }}{{ $page.RenderString $md . }}{{ end }}
 <table class="bets">
@@ -95,7 +95,7 @@
 {{- end }}
 {{- end }}
 </tbody></table>
-<div class="bets-rest">{{ with trim (delimit (after 1 $around) "") "\r\n " }}{{ $page.RenderString $md (replaceRE `(?m)^(合計：.*?)[ \t]*$` "**$1**" .) }}{{ end }}</div>
+<div class="bets-rest">{{ with trim (delimit (after 1 $around) "") "\r\n " }}{{ $page.RenderString $md (replaceRE `(?m)^(合計[：:].*?)[ \t]*$` "**$1**" .) }}{{ end }}</div>
 {{- else }}{{ $page.RenderString $md $body }}{{ end }}
 {{- else }}
 <h4>{{ $name }}</h4>
@@ -126,8 +126,12 @@
 {{- end -}}
 {{- $names := dict -}}
 {{- range $k, $r := $rows }}{{ $names = merge $names (dict $k $r.name) }}{{ end -}}
+{{- /* 着順の試し計算で選べる、最大の馬番。取り消しや除外があると、頭数より大きい馬番が印や買い目に残る */ -}}
+{{- $last := $d.field -}}
+{{- range $k, $_ := $names }}{{ $last = math.Max $last (int (strings.TrimLeft "0" $k)) }}{{ end -}}
+{{- range $data }}{{ range .tickets }}{{ range .combos }}{{ range split . "-" }}{{ $last = math.Max $last (int (strings.TrimLeft "0" .)) }}{{ end }}{{ end }}{{ end }}{{ end -}}
 {{- /* scripts/check_render.py もこのデータを読むので、結果が出た後も埋め込む */}}
-<script type="application/json" id="race-data">{{ dict "file" .File.Path "field" $d.field "names" $names "ais" $data "warnings" $d.warnings | jsonify | safeJS }}</script>
+<script type="application/json" id="race-data">{{ dict "file" .File.Path "field" $d.field "last" (int $last) "names" $names "ais" $data "warnings" $d.warnings | jsonify | safeJS }}</script>
 <script src="{{ "js/reasoning.js" | relURL }}" defer></script>
 
 {{ with index $d.h2 "結果" }}{{ if not (findRE $todo . 1) }}<h2 id="result">結果</h2>

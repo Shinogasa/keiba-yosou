@@ -31,21 +31,22 @@
     {{- $pace = merge $pace (dict (index . 1) (index . 2)) -}}
   {{- end -}}
 
-  {{- /* 買い目。「組み合わせ」と「金額」の2行で1組。片方しか無いものも落とさず、読めない組として残す */ -}}
+  {{- /* 買い目。「組み合わせ」と「金額」の2行で1組。片方しか無いものも落とさず、読めない組として残す。
+       半角コロンは check_amounts.py が通すので、ここでも読む */ -}}
   {{- $bets := index $h3 "買い目" | default "" -}}
   {{- $tickets := slice -}}{{- $combo := "" -}}
   {{- range split $bets "\n" -}}
-    {{- with findRESubmatch `^- 組み合わせ：\s*(.*?)\s*$` . 1 -}}
+    {{- with findRESubmatch `^- 組み合わせ[：:]\s*(.*?)\s*$` . 1 -}}
       {{- if $combo -}}{{- $tickets = $tickets | append (partial "race/ticket.html" (dict "combo" $combo "amount" "")) -}}{{- end -}}
       {{- $combo = index . 0 1 -}}
     {{- end -}}
-    {{- with findRESubmatch `^- 金額：\s*(.*?)\s*$` . 1 -}}
+    {{- with findRESubmatch `^- 金額[：:]\s*(.*?)\s*$` . 1 -}}
       {{- $tickets = $tickets | append (partial "race/ticket.html" (dict "combo" $combo "amount" (index . 0 1))) -}}{{- $combo = "" -}}
     {{- end -}}
   {{- end -}}
   {{- if $combo -}}{{- $tickets = $tickets | append (partial "race/ticket.html" (dict "combo" $combo "amount" "")) -}}{{- end -}}
   {{- $total := 0 -}}
-  {{- with findRESubmatch `(?m)^合計：\s*([\d,]+)円` (replaceRE `~~[^~]*~~` "" $bets) 1 -}}{{- $total = int (strings.TrimLeft "0" (replace (index . 0 1) "," "")) -}}{{- end -}}
+  {{- with findRESubmatch `(?m)^合計[：:]\s*([\d,]+)円` (replaceRE `~~[^~]*~~` "" $bets) 1 -}}{{- $total = int (strings.TrimLeft "0" (replace (index . 0 1) "," "")) -}}{{- end -}}
 
   {{- $published := gt (len $marks) 0 -}}
   {{- if ne $rows (len $marks) -}}{{- $warnings = $warnings | append (printf "%s の印の表に、読めない行が%d行ある" $ai (sub $rows (len $marks))) -}}{{- end -}}

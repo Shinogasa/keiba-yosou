@@ -87,13 +87,11 @@
   const out = document.createElement("div");
   out.className = "finish-result";
   out.setAttribute("aria-live", "polite");
-  // 取り消しや除外があると、頭数より大きい馬番が残る
-  const last = Math.max(race.field, ...Object.keys(race.names).map(Number));
   const selects = [1, 2, 3].map((place) => {
     const label = document.createElement("label");
     const select = document.createElement("select");
     select.append(new Option("選ぶ", ""));
-    for (let no = 1; no <= last; no++) select.append(new Option(`${no} ${race.names[pad(no)] || ""}`.trim(), pad(no)));
+    for (let no = 1; no <= race.last; no++) select.append(new Option(`${no} ${race.names[pad(no)] || ""}`.trim(), pad(no)));
     select.addEventListener("change", draw);
     label.append(`${place}着`, select);
     form.append(label);

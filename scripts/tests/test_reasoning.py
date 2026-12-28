@@ -69,6 +69,23 @@ class TestReasoningPage(ReasoningTestCase):
                 self.assertTrue(ticket["ok"])
                 self.assertEqual(len(ticket["combos"]), points)
 
+    # check_amounts.py は半角コロンも通すので、表示も同じように読む
+    def test_half_width_colon(self):
+        self.install()
+        expected = self.build()
+        text = (self.sb.root / ARTICLE).read_text(encoding="utf-8")
+        for label in ("組み合わせ", "金額", "合計"):
+            text = text.replace(f"{label}：", f"{label}: ")
+        self.sb.write(ARTICLE, text)
+        self.assertEqual(self.build().replace("合計: ", "合計："), expected)
+
+    # 取り消しがあると、頭数より大きい馬番が、印の無い買い目だけに残ることがある
+    def test_last_number_includes_tickets(self):
+        self.install()
+        self.assertEqual(self.data()["last"], 16)
+        self.set_ticket("単勝 18")
+        self.assertEqual(self.data()["last"], 18)
+
     # 2026-12-20 の記事にあった誤り。2着と3着に同じ馬は置けないので、8点ではなく6点
     def test_wrong_points_warns(self):
         self.install()

@@ -26,7 +26,8 @@
       {{- if $h -}}
         {{- $no := printf "%02d" (int (strings.TrimLeft "0" (index $h 0 1))) -}}
         {{- $g = $g | append $no -}}
-        {{- with trim (index $h 0 2) " 　" -}}{{- $names = merge $names (dict $no .) -}}{{- end -}}
+        {{- /* 「（注）」のような括弧の注記は、馬名に含めない */ -}}
+        {{- with trim (replaceRE `（[^（）]*）|\([^()]*\)` "" (index $h 0 2)) " 　" -}}{{- $names = merge $names (dict $no .) -}}{{- end -}}
       {{- else -}}{{- $bad = true -}}{{- end -}}
     {{- end -}}
     {{- $groups = $groups | append (delimit $g " ") -}}

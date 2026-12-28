@@ -1,0 +1,8 @@
+{{- /* Markdown を見出しで切り分ける。引数: dict "text" 本文 "mark" "## "
+     戻り値: slice of dict "name" 見出し "body" 本文（出てきた順。最初の見出しより前は含めない） */ -}}
+{{- $out := slice -}}
+{{- range after 1 (split (printf "\n%s" .text) (printf "\n%s" .mark)) -}}
+  {{- $lines := split . "\n" -}}
+  {{- $out = $out | append (dict "name" (trim (index $lines 0) " \r") "body" (trim (delimit (after 1 $lines) "\n") " \r\n")) -}}
+{{- end -}}
+{{- return $out -}}

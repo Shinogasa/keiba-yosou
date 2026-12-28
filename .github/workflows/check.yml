@@ -29,6 +29,14 @@ jobs:
         with:
           python-version: "3.12"
 
+      # 自己テストも Hugo でビルドするので、先に用意する。
+      # バージョンは keiba-yosou-infra の deploy.yml と同じにする。
+      # infra 側の deploy は、この値と自分の値が一致しないと止まる。
+      - name: Hugo の用意
+        uses: peaceiris/actions-hugo@2752ce1d29631191ea3f27c23495fa06139a5b78 # v3.2.1
+        with:
+          hugo-version: "0.152.2"
+
       # 検査そのものがわざと壊した入力で落ちることを先に確かめる。
       - name: 検査スクリプトの自己テスト
         run: python3 -m unittest discover -s scripts/tests
@@ -52,18 +60,23 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python3 scripts/check_changelog.py "${BASE_SHA}"
 
+      # 発走時刻（front matter の race_start）がある記事だけが対象。
+      - name: 発走後の印と買い目の変更
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/check_frozen.py "${BASE_SHA}"
+
       - name: ハッシュと予想ファイルの順序（未実装）
         run: python3 scripts/check_hash_order.py
 
-      # バージョンは keiba-yosou-infra の deploy.yml と同じにする。
-      # infra 側の deploy は、この値と自分の値が一致しないと止まる。
-      - name: Hugo の用意
-        uses: peaceiris/actions-hugo@2752ce1d29631191ea3f27c23495fa06139a5b78 # v3.2.1
-        with:
-          hugo-version: "0.152.2"
-
       - name: サイトのビルド
         run: hugo --destination public
+
+      # 警告を PR の画面に注記するだけで、CI を落とさない。買い目を足すのは発走の直前で、
+      # CI が落ちると記事の配信も始まらないため。
+      - name: 新しい表示の読み取り（警告だけ）
+        continue-on-error: true
+        run: python3 scripts/check_render.py
 
   # 検査が通った main の push だけ、infra の deploy を起動する。
   # PR では動かない。infra 側も、受け取った SHA が main の HEAD でなければ配信しない。

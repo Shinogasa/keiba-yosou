@@ -1,0 +1,44 @@
+{{- /* 買い目1組を、カード1枚にする。
+     引数: dict "page" ページ "ticket" race/ticket.html の戻り値 "names" 馬番 → 馬名（印の表から）
+       振り返りでは "order" 馬番 → dict place name と "verdict" race/verdict.html の戻り値も渡す。
+       金額の代わりに当たり外れを出し、馬番を塗る条件が「軸か1着」から「着順の条件に合った馬」に変わる
+     段に分けるのは、書き方どおりに読めた買い目だけ。読めないものと取り消し線があるものは、元の文を出す。
+     間違った買い方に見せないため */ -}}
+{{- $t := .ticket -}}{{- $page := .page -}}{{- $names := .names -}}{{- $order := .order -}}{{- $v := .verdict -}}
+{{- $split := and $t.ok (not $t.changed) -}}
+<div class="ticket{{ if and $v $v.hits }} hit{{ end }}">
+<div class="top">
+{{- if $split -}}
+<span><b class="kind">{{ $t.kind }}</b>{{ with $t.way }}<span class="way">{{ . }}</span>{{ end }}</span>{{ if not $v }}<span class="yen">1点 <b>{{ $t.unit | lang.FormatNumber 0 }}円</b> × {{ $t.points }}点 ＝ {{ $t.amount | lang.FormatNumber 0 }}円</span>{{ end }}
+{{- else -}}
+<span class="written">{{ $page.RenderString $t.text }}</span>{{ if and (not $v) $t.amountText }}<span class="yen">{{ $page.RenderString $t.amountText }}</span>{{ end }}
+{{- end -}}
+{{- with $v }}<span class="verdict">{{ .text }}</span>{{ end -}}
+</div>
+{{- if $split }}
+<dl>
+{{- range $leg := $t.legs -}}
+<dt>{{ .label }}</dt><dd>
+{{- range .nos -}}
+  {{- /* 枠連の番号は枠番なので、馬名と着順を付けない */ -}}
+  {{- $name := "" -}}{{- $place := 0 -}}
+  {{- if ne $t.kind "枠連" -}}
+    {{- $name = index $names . | default (index $t.names .) -}}
+    {{- if $v -}}{{- with index $order . -}}{{- $place = .place -}}{{- end -}}{{- end -}}
+  {{- end -}}
+  {{- $on := $leg.key -}}
+  {{- if $v -}}
+    {{- $range := $v.tops -}}
+    {{- if in (slice "馬単" "3連単") $t.kind -}}{{- $range = first (add (sub $leg.to $leg.from) 1) (after $leg.from $v.tops) -}}{{- end -}}
+    {{- $on = in $range $place -}}
+  {{- end -}}
+<span class="pick{{ if $on }} on{{ end }}"><span class="no">{{ strings.TrimLeft "0" . }}</span>{{ $name }}{{ if and $place (le $place 3) }}<small>{{ $place }}着</small>{{ end }}</span>
+{{- end -}}
+</dd>
+{{- end -}}
+</dl>
+{{- end }}
+{{- if $v }}{{ with $v.hits }}
+<p class="win">当たった組：{{ delimit . "、" }}</p>
+{{- end }}{{ end }}
+</div>

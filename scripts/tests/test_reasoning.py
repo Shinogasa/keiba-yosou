@@ -38,6 +38,18 @@ class ReasoningTestCase(CheckTestCase):
         """ビルドしたページに埋め込まれた、読み取りの結果。"""
         return json.loads(re.search(r'id="race-data">(.*?)</script>', self.build(), re.S).group(1))
 
+    def cards(self, html, panel="muse"):
+        """指定した節のカード。段は (見出し, [(馬番, 名前, 着順, 塗るか), ...]) の並び。"""
+        body = re.search(rf'<section class="tab" id="{panel}".*?(?=<section class="tab"|<script|<footer)', html, re.S).group(0)
+        found = []
+        for part in body.split('<div class="ticket')[1:]:
+            way = re.search(r'<span class="way">(.*?)</span>', part)
+            legs = [(label, [(no, name, place, bool(on)) for on, no, name, place in re.findall(
+                        r'<span class="pick( on)?"><span class="no">(\d+)</span>([^<]*)(?:<small>(\d)着</small>)?</span>', dd)])
+                    for label, dd in re.findall(r"<dt>(.*?)</dt><dd>(.*?)</dd>", part, re.S)]
+            found.append({"hit": part.startswith(" hit"), "way": way and way.group(1), "legs": legs, "html": part})
+        return found
+
 
 @unittest.skipIf(shutil.which("hugo") is None and os.environ.get("GITHUB_ACTIONS") != "true", "Hugo が無い")
 class TestReasoningPage(ReasoningTestCase):
@@ -107,6 +119,68 @@ class TestReasoningPage(ReasoningTestCase):
                 data = self.data()
                 self.assertFalse(data["ais"][0]["tickets"][0]["ok"])
                 self.assertEqual(len(data["warnings"]), 1)
+
+    # 買い方の名前と段（設計書の判断表と同じ）
+    def test_card_way_and_legs(self):
+        self.install()
+        for combo, points, way, legs in (
+            ("単勝 11", 1, "1点", [("馬", "11", True)]),
+            ("複勝 8・2", 2, None, [("馬", "8 2", True)]),
+            ("ワイド 11 − 2", 1, "1点", [("軸", "11", True), ("相手", "2", False)]),
+            ("ワイド 11 − 2・17・8", 3, "1頭軸流し", [("軸", "11", True), ("相手", "2 17 8", False)]),
+            ("枠連 1 − 3・5", 2, "1頭軸流し", [("軸", "1", True), ("相手", "3 5", False)]),
+            ("馬連 2・4 − 4・8", 3, "フォーメーション", [("1頭目", "2 4", False), ("2頭目", "4 8", False)]),
+            ("3連複 11 − 2・4・8", 3, "1頭軸流し", [("軸", "11", True), ("相手", "2 4 8", False)]),
+            ("3連複 11 − 2 − 4・8・10", 3, "2頭軸流し", [("軸", "11 2", True), ("相手", "4 8 10", False)]),
+            ("3連複 2・4・8・11", 4, "ボックス", [("馬", "2 4 8 11", False)]),
+            ("3連複 2・4 − 8・10", 2, "フォーメーション", [("1頭目", "2 4", False), ("2・3頭目", "8 10", False)]),
+            ("3連複 2・4 − 8 − 10・11", 4, "フォーメーション",
+             [("1頭目", "2 4", False), ("2頭目", "8", False), ("3頭目", "10 11", False)]),
+            ("馬単 11 → 2・4", 2, "1着固定", [("1着", "11", True), ("2着", "2 4", False)]),
+            ("馬単 2・4 → 11", 2, "フォーメーション", [("1着", "2 4", True), ("2着", "11", False)]),
+            ("3連単 2 → 11・17・4", 6, "1着固定", [("1着", "2", True), ("2・3着", "11 17 4", False)]),
+            ("3連単 11 → 2・4 → 2・4・8・17", 6, "フォーメーション",
+             [("1着", "11", True), ("2着", "2 4", False), ("3着", "2 4 8 17", False)]),
+            ("3連単 1・3・5", 6, "ボックス", [("馬", "1 3 5", False)]),
+        ):
+            with self.subTest(combo=combo):
+                self.set_ticket(combo, f"{points * 100:,}円（各100円×{points}点）")
+                card, = self.cards(self.build())
+                self.assertEqual(card["way"], way)
+                self.assertEqual([(label, " ".join(p[0] for p in picks)) for label, picks in card["legs"]],
+                                 [(label, nos) for label, nos, _ in legs])
+                self.assertEqual([[p[3] for p in picks] for _, picks in card["legs"]],
+                                 [[key] * len(nos.split()) for _, nos, key in legs])
+
+    # 馬名は印の表、買い目の順に引く。どちらにも無ければ馬番だけ。枠連の番号は枠番なので名前を付けない
+    def test_card_names(self):
+        self.install()
+        for combo, names in (("ワイド 11ちがう名前 − 6", ["テストアルファ", "テストゼータ"]),
+                             ("ワイド 11 − 16テストイータ", ["テストアルファ", "テストイータ"]),
+                             ("ワイド 11 − 16", ["テストアルファ", ""]), ("枠連 2 − 4", ["", ""])):
+            with self.subTest(combo=combo):
+                self.set_ticket(combo)
+                card, = self.cards(self.build())
+                self.assertEqual([p[1] for _, picks in card["legs"] for p in picks], names)
+
+    def test_card_amount(self):
+        self.install()
+        self.set_ticket("ワイド 11 − 2・8", "1,400円（各700円×2点）")
+        card, = self.cards(self.build())
+        self.assertIn('<span class="yen">1点 <b>700円</b> × 2点 ＝ 1,400円</span>', card["html"])
+
+    # 取り消し線がある買い目と、読めない買い目は、段に分けず元の文を出す
+    def test_card_keeps_original_text(self):
+        self.install()
+        cards = self.cards(self.build())
+        self.assertEqual([bool(c["legs"]) for c in cards], [False, True, False, True, True])
+        self.assertIn("<del>ワイド 11 − 2・4</del> ワイド 11 − 4・8", cards[0]["html"])
+        self.assertIn("<del>1,000円（各500円×2点）</del>", cards[2]["html"])
+        self.set_ticket("3連複 ②軸1頭流し − ⑪⑰④", "300円（各100円×3点）")
+        card, = self.cards(self.build())
+        self.assertEqual(card["legs"], [])
+        self.assertIn("3連複 ②軸1頭流し − ⑪⑰④", card["html"])
+        self.assertIn("300円（各100円×3点）", card["html"])
 
     def test_changed_mark_and_ticket_show_before_and_after(self):
         self.install()

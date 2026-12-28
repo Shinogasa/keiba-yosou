@@ -1,7 +1,9 @@
 {{- /* 買い目1組を読み、組み合わせに広げる（書き方は article-template.md）。
      引数: dict "combo" "ワイド 11 − 2・17" "amount" "2,100円（各700円×3点）"（どちらも取り消し線つきの元の文）
-     戻り値: dict ok why void changed kind picks combos points unit amount text amountText
-       ok=false なら why に理由。void は組ごと取り消したもの。changed は取り消し線があるもの */ -}}
+     戻り値: dict ok why void changed kind picks combos points unit amount text amountText way legs names
+       ok=false なら why に理由。void は組ごと取り消したもの。changed は取り消し線があるもの。
+       way は買い方の名前。legs はカードの段で、dict label nos（"02" の形の馬番） key（軸か1着など、発走前に塗る段）
+       from to（馬単と3連単で、その段が受け持つ着順の位置。0始まり）。names は馬番 → 買い目に書かれた馬名 */ -}}
 {{- $strike := `~~[^~]*~~` -}}
 {{- $combo := trim (replaceRE $strike "" .combo) " " -}}
 {{- $money := trim (replaceRE $strike "" .amount) " " -}}
@@ -10,6 +12,7 @@
 {{- $sizes := dict "単勝" 1 "複勝" 1 "枠連" 2 "馬連" 2 "ワイド" 2 "馬単" 2 "3連複" 3 "3連単" 3 -}}
 {{- $why := "" -}}
 {{- $kind := "" -}}{{- $picks := "" -}}{{- $combos := slice -}}
+{{- $way := "" -}}{{- $legs := slice -}}{{- $names := dict -}}
 {{- $m := findRESubmatch `^(単勝|複勝|枠連|馬連|ワイド|馬単|3連複|3連単)\s+(.+)$` $combo 1 -}}
 {{- if $m -}}
   {{- $kind = index $m 0 1 -}}{{- $picks = index $m 0 2 -}}
@@ -19,8 +22,12 @@
   {{- range split (replaceRE `[-‐–—－]` "−" $picks) (cond $ordered "→" "−") -}}
     {{- $g := slice -}}
     {{- range split . "・" -}}
-      {{- $h := findRESubmatch `^\s*(\d{1,2})[^\d→−]*$` . 1 -}}
-      {{- if $h -}}{{- $g = $g | append (printf "%02d" (int (strings.TrimLeft "0" (index $h 0 1)))) -}}{{- else -}}{{- $bad = true -}}{{- end -}}
+      {{- $h := findRESubmatch `^\s*(\d{1,2})([^\d→−]*)$` . 1 -}}
+      {{- if $h -}}
+        {{- $no := printf "%02d" (int (strings.TrimLeft "0" (index $h 0 1))) -}}
+        {{- $g = $g | append $no -}}
+        {{- with trim (index $h 0 2) " 　" -}}{{- $names = merge $names (dict $no .) -}}{{- end -}}
+      {{- else -}}{{- $bad = true -}}{{- end -}}
     {{- end -}}
     {{- $groups = $groups | append (delimit $g " ") -}}
   {{- end -}}
@@ -44,6 +51,30 @@
       {{- $combos = $combos | append (delimit $p "-") -}}
     {{- end -}}
     {{- $combos = uniq $combos -}}
+
+    {{- /* 買い方の名前と、カードの段。組の数と、先頭の組が1頭かどうかで決まる */ -}}
+    {{- $one := eq (len (index $groups 0)) 2 -}}
+    {{- $labels := slice -}}
+    {{- if eq $len 1 -}}
+      {{- $labels = slice "馬" -}}{{- if gt $n 1 -}}{{- $way = "ボックス" -}}{{- end -}}
+    {{- else if and (not $ordered) $one (eq $len 2) -}}
+      {{- $labels = slice "軸" "相手" -}}{{- $way = "1頭軸流し" -}}
+    {{- else if and (not $ordered) $one (eq (len (index $groups 1)) 2) -}}
+      {{- $labels = slice "軸" "相手" -}}{{- $way = "2頭軸流し" -}}
+      {{- $groups = slice (delimit (first 2 $groups) " ") (index $groups 2) -}}
+    {{- else -}}
+      {{- range $i := seq $len -}}
+        {{- $labels = $labels | append (printf "%s%s" (delimit (seq $i (cond (eq $i $len) $n $i)) "・") (cond $ordered "着" "頭目")) -}}
+      {{- end -}}
+      {{- $way = cond (and $ordered $one (eq $len 2)) "1着固定" "フォーメーション" -}}
+    {{- end -}}
+    {{- if eq (len $combos) 1 -}}{{- $way = "1点" -}}{{- end -}}
+    {{- range $i, $label := $labels -}}
+      {{- $last := eq (add $i 1) (len $labels) -}}
+      {{- $legs = $legs | append (dict "label" $label "nos" (split (index $groups $i) " ")
+        "key" (or (in (slice "軸" "1着") $label) (eq $n 1))
+        "from" (cond $ordered $i 0) "to" (cond $ordered (cond $last (sub $n 1) $i) 0)) -}}
+    {{- end -}}
   {{- end -}}
 {{- else -}}
   {{- $why = "券種を読めない" -}}
@@ -63,4 +94,5 @@
 {{- end -}}
 {{- if $void -}}{{- $why = "" -}}{{- end -}}
 {{- return (dict "ok" (and (not $why) (not $void)) "why" $why "void" $void "changed" $changed "kind" $kind "picks" $picks
-  "combos" $combos "points" $points "unit" $unit "amount" $amount "text" .combo "amountText" .amount) -}}
+  "combos" $combos "points" $points "unit" $unit "amount" $amount "text" .combo "amountText" .amount
+  "way" $way "legs" $legs "names" $names) -}}

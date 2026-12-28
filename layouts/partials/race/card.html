@@ -1,0 +1,28 @@
+{{- /* 買い目1組を、カード1枚にする。
+     引数: dict "page" ページ "ticket" race/ticket.html の戻り値 "names" 馬番 → 馬名（印の表から）
+     段に分けるのは、書き方どおりに読めた買い目だけ。読めないものと取り消し線があるものは、元の文を出す。
+     間違った買い方に見せないため */ -}}
+{{- $t := .ticket -}}{{- $page := .page -}}{{- $names := .names -}}
+{{- $split := and $t.ok (not $t.changed) -}}
+<div class="ticket">
+<div class="top">
+{{- if $split -}}
+<span><b class="kind">{{ $t.kind }}</b>{{ with $t.way }}<span class="way">{{ . }}</span>{{ end }}</span><span class="yen">1点 <b>{{ $t.unit | lang.FormatNumber 0 }}円</b> × {{ $t.points }}点 ＝ {{ $t.amount | lang.FormatNumber 0 }}円</span>
+{{- else -}}
+<span class="written">{{ $page.RenderString $t.text }}</span>{{ with $t.amountText }}<span class="yen">{{ $page.RenderString . }}</span>{{ end }}
+{{- end -}}
+</div>
+{{- if $split }}
+<dl>
+{{- range $leg := $t.legs -}}
+<dt>{{ .label }}</dt><dd>
+{{- range .nos -}}
+  {{- /* 枠連の番号は枠番なので、馬名を付けない */ -}}
+  {{- $name := "" -}}{{- if ne $t.kind "枠連" -}}{{- $name = index $names . | default (index $t.names .) -}}{{- end -}}
+<span class="pick{{ if $leg.key }} on{{ end }}"><span class="no">{{ strings.TrimLeft "0" . }}</span>{{ $name }}</span>
+{{- end -}}
+</dd>
+{{- end -}}
+</dl>
+{{- end }}
+</div>

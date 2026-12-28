@@ -29,6 +29,8 @@
   {{- $k := printf "%02d" .no -}}
   {{- $rows = merge $rows (dict $k (merge (index $rows $k | default dict) (dict "name" .name $a.ai .))) -}}
 {{- end }}{{ end -}}
+{{- $names := dict -}}
+{{- range $k, $r := $rows }}{{ $names = merge $names (dict $k $r.name) }}{{ end -}}
 
 <table class="diff">
 <thead><tr><th class="num">馬番</th><th>馬名</th>{{ range $d.ais }}<th class="mark">{{ .ai }}</th>{{ end }}</tr></thead>
@@ -84,17 +86,9 @@
 {{- $lines := `(?m)^- (組み合わせ|金額)[：:].*$` }}
 {{- $around := split (replaceRE $lines "\x00" $body) "\x00" }}
 {{ if $a.tickets }}{{ with trim (index $around 0) "\r\n " }}{{ $page.RenderString $md . }}{{ end }}
-<table class="bets">
-<thead><tr><th>券種</th><th>組み合わせ</th><th class="num">金額</th></tr></thead>
-<tbody>
 {{- range $a.tickets }}
-{{- if and .ok (not .changed) }}
-<tr><th>{{ .kind }}</th><td>{{ .picks }}</td><td class="num">{{ .amount | lang.FormatNumber 0 }}円<small>各{{ .unit | lang.FormatNumber 0 }}円×{{ .points }}点</small></td></tr>
-{{- else }}
-<tr><td colspan="2">{{ $page.RenderString .text }}</td><td class="num">{{ $page.RenderString .amountText | replaceRE `（(各[^（）]*)）` "<small>$1</small>" | safeHTML }}</td></tr>
+{{ partial "race/card.html" (dict "page" $page "ticket" . "names" $names) }}
 {{- end }}
-{{- end }}
-</tbody></table>
 <div class="bets-rest">{{ with trim (delimit (after 1 $around) "") "\r\n " }}{{ $page.RenderString $md (replaceRE `(?m)^(合計[：:].*?)[ \t]*$` "**$1**" .) }}{{ end }}</div>
 {{- else }}{{ $page.RenderString $md $body }}{{ end }}
 {{- else }}
@@ -124,8 +118,6 @@
   {{- $t := slice }}{{ range .tickets }}{{ if not .void }}{{ $t = $t | append (dict "ok" .ok "kind" .kind "combos" .combos) }}{{ end }}{{ end }}
   {{- $data = $data | append (dict "ai" .ai "tickets" $t) }}
 {{- end -}}
-{{- $names := dict -}}
-{{- range $k, $r := $rows }}{{ $names = merge $names (dict $k $r.name) }}{{ end -}}
 {{- /* 着順の試し計算で選べる、最大の馬番。取り消しや除外があると、頭数より大きい馬番が印や買い目に残る */ -}}
 {{- $last := $d.field -}}
 {{- range $k, $_ := $names }}{{ $last = math.Max $last (int (strings.TrimLeft "0" $k)) }}{{ end -}}

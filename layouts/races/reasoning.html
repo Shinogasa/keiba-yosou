@@ -46,7 +46,7 @@
 {{- range $l := slice "ペース" "有利な位置" }}
 <tr><th>{{ $l }}</th>{{ range $d.ais }}<td>{{ with index .pace $l }}{{ $page.RenderString . }}{{ else }}未掲載{{ end }}</td>{{ end }}</tr>
 {{- end }}
-<tr><th>買い目の合計</th>{{ range $d.ais }}<td>{{ if .total }}{{ .total | lang.FormatNumber 0 }}円{{ else if and .published .pending }}未着{{ else }}未掲載{{ end }}</td>{{ end }}</tr>
+<tr><th>買い目の合計</th>{{ range $d.ais }}<td>{{ if .total }}{{ .total | lang.FormatNumber 0 }}円{{ else if .tickets }}0円{{ else if and .published .pending }}未着{{ else }}未掲載{{ end }}</td>{{ end }}</tr>
 </tbody></table>
 
 <h2 id="reasoning">それぞれの考え方</h2>

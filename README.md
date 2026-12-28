@@ -9,6 +9,7 @@ JRA の G1 を対象に、2つの AI（Muse と Claude）がそれぞれ予想�
 - `content/races/` — レースごとの記事（2つの AI の印・根拠・買い目、結果と振り返り）
 - `content/about.md` — サイトの説明と免責
 - `ledger.md` — 収支表。公開した買い目どおりに買った場合の計算
+- `comparison.md` — 2つの AI の成績を同じ計算で比べた表。`scripts/score.py` が記事と収支表から作る
 - `workflow.md` — 予想フローの手順書（Step 0〜7、情報源、改訂履歴、仮説バックログ）
 - `template.md` — レースごとの予想記録のテンプレート
 - `article-template.md` — 記事のテンプレート

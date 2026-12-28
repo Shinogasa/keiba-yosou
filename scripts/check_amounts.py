@@ -10,6 +10,7 @@
   - 「## Muse の予想」「## Claude の予想」の節があり、それぞれに「### 買い目」が1つあること
   - 買い目の「金額：N円」の合計が「合計：N円」と一致し、AI ごとの合計が 10,000 円以下であること
     （「買い目：未着」と書いた節は飛ばす）
+    （見送りは、「見送り」で始まる行と「合計：0円」を書く。候補の買い目は取り消し線で残す）
   - 取り消し線（~~…~~）の中は、発走前に変えた元の記述なので数えない
   - 「買い目」を含む見出しが、AI 節の中の「### 買い目」以外に無いこと
   - 「## 結果」「## 2つの予想の違い」の節があること
@@ -252,6 +253,9 @@ def check_bets(path, ai, bets):
         return
     amounts = [int(x.replace(",", "")) for x in AMOUNT.findall(bets)]
     total_m = re.search(r"合計[:：]\s*([\d,]+)\s*円", bets)
+    # 買い目を見送った回。「見送り」で始まる行と「合計：0円」の両方があるときだけ通す
+    if not amounts and total_m and total_m.group(1) == "0" and re.search(r"^見送り", bets, re.M):
+        return
     if not amounts:
         errors.append(f"{path.name}: {ai} の買い目に「金額：N円」の行がありません（届く前なら「{PENDING_BETS}」と書く）")
         return

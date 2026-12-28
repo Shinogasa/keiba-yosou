@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import unittest
 
 from test_checks import FIXTURES, CheckTestCase, git
@@ -122,6 +123,25 @@ class TestReasoningPage(ReasoningTestCase):
         data = self.data()
         self.assertEqual(len(data["ais"][0]["tickets"]), 4)
         self.assertEqual(data["warnings"], [])
+
+    # 買い目を見送った回。候補を取り消し線で残し、合計を0円にする
+    def test_skipped_bet_shows_zero_yen(self):
+        self.install()
+        text = (self.sb.root / ARTICLE).read_text(encoding="utf-8")
+        head, rest = text.split("### 買い目\n", 1)
+        tail = rest[rest.index("### レース後の振り返り"):]
+        self.sb.write(ARTICLE, f"{head}### 買い目\n\n見送り。\n\n- 組み合わせ：~~単勝 4~~\n"
+                               f"- 金額：~~100円（各100円×1点）~~\n\n合計：0円\n\n{tail}")
+        self.assertIn("<td>0円</td>", self.build())
+        self.assertEqual(self.data()["warnings"], [])
+        r = subprocess.run([sys.executable, "scripts/check_amounts.py"], cwd=self.sb.root,
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        # 金額の行が無いだけでは通さない
+        self.sb.edit(ARTICLE, "見送り。\n", "")
+        r = subprocess.run([sys.executable, "scripts/check_amounts.py"], cwd=self.sb.root,
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1)
 
     def finish(self, top, rest="4着 2 テストデルタ、5着 14 テストイプシロン、6着 6 テストゼータ"):
         """結果の欄に着順を書く。"""

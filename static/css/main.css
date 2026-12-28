@@ -95,12 +95,12 @@
   .race td.mark{font-size:17px; font-weight:700}
   .race td.mark small{font-size:12px; font-weight:400; color:var(--muted)}
   .race del{color:var(--muted); font-weight:400}
-  .race .diff,.race .diff-lines,.race .bets{display:table; white-space:normal}
+  .race .diff,.race .diff-lines{display:table; white-space:normal}
   .race .diff tr.same td{background:var(--accent-soft)}
   .race .diff tr.split td{background:var(--split-soft)}
   .race .diff-lines{table-layout:fixed}
   .race .diff-lines th:first-child{width:7.6em}
-  .race .diff-lines tbody th,.race .bets tbody th{border-bottom:1px solid var(--border)}
+  .race .diff-lines tbody th{border-bottom:1px solid var(--border)}
   .race .legend{font-size:13px; color:var(--muted); margin:-6px 0 20px}
   .race .legend span{padding:2px 8px; margin-right:8px; border-radius:4px; color:var(--text)}
   .race .legend .same{background:var(--accent-soft)}
@@ -131,13 +131,41 @@
     display:inline-block; min-width:1.9em; padding:0 4px; margin:0 2px; border:1px solid var(--border); border-radius:4px;
     text-align:center; font-size:14px; font-variant-numeric:tabular-nums;
   }
-  .race .bets th{white-space:nowrap}
-  .race .bets .num{width:8em; white-space:normal}
-  .race .bets del{display:block}
-  .race .bets .verdict{width:6.6em; text-align:right}
-  .race .bets td small{display:block; font-size:12px; color:var(--muted)}
-  .race .bets .hit>*{background:var(--accent-soft)}
-  .race .bets .hit .verdict{font-weight:700; color:var(--accent)}
+  /* 買い目のカード（layouts/partials/race/card.html） */
+  .race .ticket{
+    border:1px solid var(--border); border-left:4px solid var(--accent); border-radius:8px;
+    padding:10px 14px; margin:12px 0; font-size:15px; line-height:1.6;
+  }
+  .race .ticket .top{display:flex; justify-content:space-between; align-items:center; gap:4px 12px; flex-wrap:wrap}
+  .race .ticket .kind{font-size:17px}
+  .race .ticket .way{
+    margin-left:8px; padding:2px 8px; border-radius:4px; background:var(--accent-soft); color:var(--accent);
+    font-size:13px; font-weight:600; white-space:nowrap;
+  }
+  .race .ticket .yen{font-variant-numeric:tabular-nums}
+  .race .ticket .yen b{font-size:17px}
+  .race .ticket .top del{display:block}
+  .race .ticket dl{
+    display:grid; grid-template-columns:minmax(28px,auto) 1fr; gap:6px 12px; margin:8px 0 0; padding-top:8px;
+    border-top:1px solid var(--border);
+  }
+  .race .ticket dt{color:var(--muted); font-size:13px; line-height:32px; white-space:nowrap}
+  .race .ticket dd{display:flex; flex-wrap:wrap; gap:4px 14px; margin:0}
+  .race .ticket .pick{display:inline-flex; align-items:center; gap:6px; font-size:14px; white-space:nowrap}
+  .race .ticket .no{
+    display:inline-flex; align-items:center; justify-content:center; min-width:32px; height:32px; padding:0 4px;
+    border:1.5px solid var(--text); border-radius:6px; font-size:17px; font-weight:700; font-variant-numeric:tabular-nums;
+  }
+  .race .ticket .on .no{background:var(--accent); border-color:var(--accent); color:var(--bg)}
+  .race .ticket .pick small{padding:0 7px; border:1px solid var(--accent); border-radius:10px; color:var(--accent); font-size:12px}
+  .race .ticket .verdict{
+    padding:1px 14px; border:1.5px solid var(--border); border-radius:14px; color:var(--muted);
+    font-weight:700; white-space:nowrap;
+  }
+  .race .ticket:has(.verdict):not(.hit){border-left-color:var(--border)}
+  .race .ticket.hit{background:var(--accent-soft); border-color:var(--accent)}
+  .race .ticket.hit .verdict{background:var(--accent); border-color:var(--accent); color:var(--bg)}
+  .race .ticket .win{margin:8px 0 0; color:var(--accent); font-weight:700}
   .race .bets-rest p:last-child{text-align:right}
 
   .race .finish-form{display:grid; grid-template-columns:repeat(3,1fr); gap:10px}
@@ -163,4 +191,6 @@
     .race .tab[hidden]{display:block !important}
     .race .tabs.ready h3{display:block}
     .race [role=tablist],.race .finish{display:none}
+    /* 背景を印刷しない設定だと、塗った所の文字が紙の色に溶ける */
+    .race .ticket .on .no,.race .ticket.hit .verdict{background:none; color:var(--text)}
   }

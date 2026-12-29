@@ -201,14 +201,18 @@ class TestReasoningPage(ReasoningTestCase):
         self.assertEqual(len(data["ais"][0]["tickets"]), 4)
         self.assertEqual(data["warnings"], [])
 
-    # 買い目を見送った回。候補を取り消し線で残し、合計を0円にする
-    def test_skipped_bet_shows_zero_yen(self):
-        self.install()
+    def skip_bet(self):
+        """Muse の買い目を見送りにする。候補を取り消し線で残し、合計を0円にする。"""
         text = (self.sb.root / ARTICLE).read_text(encoding="utf-8")
         head, rest = text.split("### 買い目\n", 1)
         tail = rest[rest.index("### レース後の振り返り"):]
         self.sb.write(ARTICLE, f"{head}### 買い目\n\n見送り。\n\n- 組み合わせ：~~単勝 4~~\n"
                                f"- 金額：~~100円（各100円×1点）~~\n\n合計：0円\n\n{tail}")
+
+    # 買い目を見送った回
+    def test_skipped_bet_shows_zero_yen(self):
+        self.install()
+        self.skip_bet()
         self.assertIn("<td>0円</td>", self.build())
         self.assertEqual(self.data()["warnings"], [])
         r = subprocess.run([sys.executable, "scripts/check_amounts.py"], cwd=self.sb.root,
@@ -263,6 +267,37 @@ class TestReasoningPage(ReasoningTestCase):
         self.assertIn("当たった組：4 − 11、8 − 11", html)
         self.assertIn("当たった組：11 → 4 → 8", html)
         self.assertIn("買い目は未掲載", html[html.index('id="claude-review"'):])
+
+    def after_bets(self, panel="muse"):
+        """「買い目がどうなったか」の見出しから、その節の終わりまで。"""
+        html = self.build()
+        panel = re.search(rf'<section class="tab" id="{panel}-review".*?</section>', html, re.S).group(0)
+        return panel.split("<h4>買い目がどうなったか</h4>", 1)[1]
+
+    # 見送った回は、判定する買い目が無い。見出しの下を空にせず、見送りと書く
+    def test_review_of_skipped_bet(self):
+        self.install()
+        self.skip_bet()
+        # 発走前は、振り返りを出さない
+        self.assertNotIn('id="review"', self.build())
+        self.finish("1着 4 テストベータ、2着 11 テストアルファ、3着 8 テストガンマ")
+        shown = self.after_bets()
+        self.assertIn("<p>見送り（買い目なし）</p>", shown)
+        # 候補が1着でも、当たりとは出さない
+        self.assertNotIn('class="ticket', shown)
+        self.assertNotIn("未掲載", shown)
+        # 買い目がまだ届いていない AI は、今までどおり
+        self.assertIn("<p>買い目は未掲載</p>", self.after_bets("claude"))
+        self.assertNotIn("見送り", self.after_bets("claude"))
+
+    # 一部だけ取り消した回は、残した買い目だけを出し、見送りとは書かない
+    def test_review_of_partly_cancelled_bets(self):
+        self.install()
+        self.sb.edit(ARTICLE, "- 組み合わせ：複勝 8\n- 金額：800円（各800円×1点）",
+                     "- 組み合わせ：~~複勝 8~~\n- 金額：~~800円（各800円×1点）~~")
+        self.finish("1着 11 テストアルファ、2着 4 テストベータ、3着 8 テストガンマ")
+        self.assertEqual(self.verdicts(), ["当たり"] * 4)
+        self.assertNotIn("見送り", self.after_bets())
 
     def test_verdict_by_kind(self):
         cases = (

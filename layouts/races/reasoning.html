@@ -140,10 +140,12 @@
 {{- if $d.order }}
 <h4>買い目がどうなったか</h4>
 {{- if .tickets }}
-{{- range .tickets }}{{ if not .void }}
+{{- range where .tickets "void" false }}
 {{- $v := partial "race/verdict.html" (dict "ticket" . "order" $d.order "field" $d.field) }}
 {{ partial "race/card.html" (dict "page" $page "ticket" . "names" $names "order" $d.order "verdict" $v) }}
-{{- end }}{{ end }}
+{{- else }}
+<p>見送り（買い目なし）</p>
+{{- end }}
 {{- else }}
 <p>買い目は未掲載</p>
 {{- end }}

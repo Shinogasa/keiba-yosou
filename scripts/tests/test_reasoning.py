@@ -290,6 +290,16 @@ class TestReasoningPage(ReasoningTestCase):
         self.assertIn("<p>買い目は未掲載</p>", self.after_bets("claude"))
         self.assertNotIn("見送り", self.after_bets("claude"))
 
+    # 着順の試し計算（static/js/reasoning.js）は、この skipped を見て、見送りと未掲載を書き分ける
+    def test_skipped_flag_for_finish_simulator(self):
+        self.install()
+        self.assertEqual(["skipped" in a for a in self.data()["ais"]], [False, False])
+        self.skip_bet()
+        muse, claude = self.data()["ais"]
+        self.assertEqual((muse["tickets"], muse.get("skipped")), ([], True))
+        # 買い目がまだ届いていない AI は、見送りにしない
+        self.assertEqual((claude["tickets"], claude.get("skipped")), ([], None))
+
     # 一部だけ取り消した回は、残した買い目だけを出し、見送りとは書かない
     def test_review_of_partly_cancelled_bets(self):
         self.install()
@@ -298,6 +308,7 @@ class TestReasoningPage(ReasoningTestCase):
         self.finish("1着 11 テストアルファ、2着 4 テストベータ、3着 8 テストガンマ")
         self.assertEqual(self.verdicts(), ["当たり"] * 4)
         self.assertNotIn("見送り", self.after_bets())
+        self.assertNotIn("skipped", self.data()["ais"][0])
 
     def test_verdict_by_kind(self):
         cases = (

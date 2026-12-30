@@ -118,7 +118,7 @@
         .filter((combo) => wins(t.kind, combo, top))
         .map((combo) => `${t.kind} ${combo.split("-").map(Number).join(/^(馬単|3連単)$/.test(t.kind) ? " → " : " − ")}`));
       const skipped = a.tickets.filter(unreadable).length;
-      if (!a.tickets.length) line(card, "買い目は未掲載");
+      if (!a.tickets.length) line(card, a.skipped ? "見送り（買い目なし）" : "買い目は未掲載");
       else if (hits.length) hits.forEach((hit) => line(card, hit, "hit"));
       else line(card, "当たる券種なし");
       if (skipped) line(card, `判定できない買い目が${skipped}件`, "skipped");

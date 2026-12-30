@@ -116,7 +116,10 @@
 {{- $data := slice -}}
 {{- range $d.ais }}
   {{- $t := slice }}{{ range .tickets }}{{ if not .void }}{{ $t = $t | append (dict "ok" .ok "kind" .kind "combos" .combos) }}{{ end }}{{ end }}
-  {{- $data = $data | append (dict "ai" .ai "tickets" $t) }}
+  {{- $a := dict "ai" .ai "tickets" $t }}
+  {{- /* 買い目が全部取り消しなら見送り。買い目が未掲載の AI と区別する */}}
+  {{- if and .tickets (not $t) }}{{ $a = merge $a (dict "skipped" true) }}{{ end }}
+  {{- $data = $data | append $a }}
 {{- end -}}
 {{- /* 着順の試し計算で選べる、最大の馬番。取り消しや除外があると、頭数より大きい馬番が印や買い目に残る */ -}}
 {{- $last := $d.field -}}
@@ -140,10 +143,12 @@
 {{- if $d.order }}
 <h4>買い目がどうなったか</h4>
 {{- if .tickets }}
-{{- range .tickets }}{{ if not .void }}
+{{- range where .tickets "void" false }}
 {{- $v := partial "race/verdict.html" (dict "ticket" . "order" $d.order "field" $d.field) }}
 {{ partial "race/card.html" (dict "page" $page "ticket" . "names" $names "order" $d.order "verdict" $v) }}
-{{- end }}{{ end }}
+{{- else }}
+<p>見送り（買い目なし）</p>
+{{- end }}
 {{- else }}
 <p>買い目は未掲載</p>
 {{- end }}

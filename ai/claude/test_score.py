@@ -154,6 +154,7 @@ class TestScore(unittest.TestCase):
             for folder in ("data", "practice"):
                 (Path(d) / folder).mkdir()
             score.save(Path(d) / "practice" / "2027-01-31_test.csv", got)
+            score.save(Path(d) / "data" / "2027-02-21_test.csv", rows([1, 0], ["", ""]))
             score.report(Path(d) / "data")
             self.assertIn("採点できるレースがありません", out.getvalue())
             score.report(Path(d) / "practice")
@@ -168,10 +169,19 @@ class TestScore(unittest.TestCase):
             score.report(Path(d) / "nai")
         self.assertIn("不合格", str(e.exception))
 
+    def test_folder_without_records_stops(self):
+        """1つ上のディレクトリを渡した間違いを、「0レース」と読まない。"""
+        with tempfile.TemporaryDirectory() as d, redirect_stdout(StringIO()), self.assertRaises(SystemExit) as e:
+            (Path(d) / "data").mkdir()
+            (Path(d) / "data" / "2027-02-21_test.csv").touch()
+            score.report(Path(d))
+        self.assertIn("不合格", str(e.exception))
+
     def test_folder_is_shown(self):
         with tempfile.TemporaryDirectory() as d, redirect_stdout(StringIO()) as out:
             folder = Path(d) / "data"
             folder.mkdir()
+            score.save(folder / "2027-02-21_test.csv", rows([1, 0], ["", ""]))
             score.report(folder)
         self.assertIn(f"読んだ場所：{folder}", out.getvalue())
 

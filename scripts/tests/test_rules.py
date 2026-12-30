@@ -90,6 +90,12 @@ class TestSite(unittest.TestCase):
         self.assertTrue(any("/races/2027-02-21_test-race/" in i for i in items), items)
         self.assertFalse([i for i in items if "/ai/" in i])
 
+    def test_feed_lists_only_races(self):
+        feed = (self.sb.root / "public" / "index.xml").read_text(encoding="utf-8")
+        links = re.findall(r"<item>.*?<link>(.*?)</link>", feed, re.S)
+        self.assertTrue(links)
+        self.assertEqual([u for u in links if "/races/" not in u], [])
+
 
 class TestRulesVersion(CheckTestCase):
     SCRIPT = "check_rules_version.py"

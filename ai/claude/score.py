@@ -286,21 +286,24 @@ def score_race(rows):
     return out
 
 
-def records_dir(folder):
-    """データのディレクトリ。無ければ止める（場所の間違いを「0レース」と読まないため）。"""
+def records(folder, pattern, keep=lambda path: True):
+    """（データのディレクトリ, その中の CSV）。どちらかが無ければ止める（場所の間違いを「0レース」と読まないため）。"""
     folder = Path(folder)
     if not folder.is_dir():
         sys.exit(f"不合格: データのディレクトリがありません: {folder}")
     print(f"読んだ場所：{folder}")
-    return folder
+    found = sorted(p for p in folder.glob(pattern) if keep(p))
+    if not found:
+        sys.exit(f"不合格: {folder} に {pattern} の記録がありません。場所を確かめてください")
+    return folder, found
 
 
 def report(folder):
-    folder = records_dir(folder)
+    # _odds・_bets・_pay・_log は、レースの表ではないので飛ばす
+    folder, paths = records(folder, "*.csv", lambda p: p.stem.count("_") == 1)
     practice = folder.resolve().name == "practice"
     done = []
-    # _odds・_bets・_pay・_log は、レースの表ではないので飛ばす
-    for path in sorted(p for p in folder.glob("*.csv") if p.stem.count("_") == 1):
+    for path in paths:
         s = score_race(load(path))
         if s is None:
             print(f"未採点：{path.stem}（当日の計算か着順がまだ）")

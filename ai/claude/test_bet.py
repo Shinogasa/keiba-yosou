@@ -221,10 +221,21 @@ class TestBet(unittest.TestCase):
             bet.summary(Path(d) / "nai")
         self.assertIn("不合格", str(e.exception))
 
+    def test_folder_without_records_stops(self):
+        """1つ上のディレクトリを渡した間違いを、「0レース」と読まない。"""
+        with tempfile.TemporaryDirectory() as d, redirect_stdout(StringIO()), self.assertRaises(SystemExit) as e:
+            (Path(d) / "data").mkdir()
+            (Path(d) / "data" / "2027-02-21_test_log.csv").touch()
+            bet.summary(Path(d))
+        self.assertIn("不合格", str(e.exception))
+
     def test_folder_is_shown(self):
         with tempfile.TemporaryDirectory() as d, redirect_stdout(StringIO()) as out:
             folder = Path(d) / "data"
             folder.mkdir()
+            path = folder / "2027-02-21_test.csv"
+            self.write(path, "no,name,mark,rank,odds,finish", [[1, "馬1", "◎", 1, "", ""], [2, "馬2", "", "", "", ""]])
+            bet.settle(path)
             bet.summary(folder)
         self.assertIn(f"読んだ場所：{folder}", out.getvalue())
 
@@ -240,8 +251,8 @@ class TestBet(unittest.TestCase):
             path = Path(d) / "practice" / "2027-01-31_test.csv"
             self.write(path, "no,name,mark,rank,odds,finish", [[1, "馬1", "◎", 1, "", ""], [2, "馬2", "", "", "", ""]])
             bet.settle(path)
-            bet.summary(Path(d) / "data")
-            self.assertIn("まだありません", out.getvalue())
+            with self.assertRaises(SystemExit):
+                bet.summary(Path(d) / "data")
             self.assertEqual(list((Path(d) / "data").iterdir()), [])
             bet.summary(Path(d) / "practice")
             self.assertIn("オッズ未確認", out.getvalue())

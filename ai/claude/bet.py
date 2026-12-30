@@ -29,7 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from score import (JUDGE_Z, NOT_RUN, REVIEW_EVERY, check_open, normalize, odds_problem, place_probabilities,  # noqa: E402
-                   race_start, records_dir)
+                   race_start, records)
 
 # 決まりの数字。変えるときは rules.md と hypotheses.md にも書く（一度に1つだけ）
 BUDGET = 5000       # 1レースの合計
@@ -308,10 +308,7 @@ def judge_value(rows):
 
 
 def summary(folder):
-    logs = sorted(records_dir(folder).glob("*_log.csv"))
-    if not logs:
-        print("_log.csv がまだありません")
-        return
+    _, logs = records(folder, "*_log.csv")
     rows = [read(p, LOG_COLUMNS)[0] for p in logs]
     others = sorted({r["kind"] for r in rows} - set(LIMITS))
     print("| 型 | レース | 見送り | 当たり | ガミの組 | 購入 | 払戻 | 回収率 |\n|---|---|---|---|---|---|---|---|")

@@ -1,5 +1,5 @@
 {{ define "main" }}
-<article>
+<article{{ with .Params.class }} class="{{ . }}"{{ end }}>
 {{ if .Title }}<h1>{{ .Title }}</h1>{{ end }}
 {{ .Content }}
 </article>

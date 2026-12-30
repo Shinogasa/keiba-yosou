@@ -17,6 +17,13 @@ buildFuture = true
   [[module.mounts]]
     source = "ledger.md"
     target = "content/ledger.md"
+  # AI の決まりも同じ形で読み込む。原文は ai/ と workflow.md、やさしい説明は content/ai/ に置く
+  [[module.mounts]]
+    source = "ai"
+    target = "content/ai"
+  [[module.mounts]]
+    source = "workflow.md"
+    target = "content/ai/workflow.md"
   [[module.mounts]]
     source = "layouts"
     target = "layouts"

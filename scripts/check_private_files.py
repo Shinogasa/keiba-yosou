@@ -27,6 +27,9 @@ FORBIDDEN_CONTENTS = (
     "docs.google.com/spreadsheets/d/",  # 収支シートのURL（IDそのものは書かない）
     "keiba-yosou-private",              # 非公開リポジトリへの言及
     "MEMORY.md",                        # 内部メモへの言及
+    "standing-for-",                    # AI への指示書のファイル名
+    "materials/weights",                # 当日の表を渡すブランチ
+    "purchases.md",                     # 実際の購入の記録
 )
 
 SKIP_DIRS = {".git", "public"}

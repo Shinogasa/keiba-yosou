@@ -1,6 +1,7 @@
 ---
 title: "Muse の予想の決まり"
 version: "2027-1"
+weight: 1
 ---
 
 - 版は、このファイルの先頭の `version` に書く

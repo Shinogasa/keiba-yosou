@@ -180,6 +180,16 @@ class TestPrivateFiles(CheckTestCase):
         self.sb.edit(ARTICLE, "## 更新履歴", "keiba-yosou-private\n\n## 更新履歴")
         self.assertFails("check_private_files.py")
 
+    def test_article_mentions_private_files(self):
+        self.install_article("post")
+        self.sb.commit("記事を置く")
+        for word in ("standing-for-muse", "materials/weights", "purchases.md"):
+            with self.subTest(word=word):
+                self.sb.edit(ARTICLE, "## 更新履歴", f"{word}\n\n## 更新履歴")
+                self.assertFails("check_private_files.py")
+                git(self.sb.root, "checkout", "--", ARTICLE)
+                self.assertPasses("check_private_files.py")
+
     # static/ はそのまま配信される（U4）
     def test_static_contains_sheet_url(self):
         self.sb.write("static/note.txt", "https://docs.google.com/spreadsheets/d/xxx")

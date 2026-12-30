@@ -1,0 +1,12 @@
+{{ define "main" }}
+<article class="prose">
+<h1>{{ .Title }}</h1>
+{{ .Content }}
+{{/* 原文ページと子の節を並べる。ファイルを足せば、ここに自動で出る */}}
+<ul>
+{{ range .Pages.ByWeight }}
+  <li><a href="{{ .RelPermalink }}">{{ .Title }}</a>{{ with .Params.version }}（版 {{ . }}）{{ end }}</li>
+{{ end }}
+</ul>
+</article>
+{{ end }}

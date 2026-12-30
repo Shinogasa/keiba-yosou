@@ -41,6 +41,9 @@ jobs:
       - name: 検査スクリプトの自己テスト
         run: python3 -m unittest discover -s scripts/tests
 
+      - name: Claude の計算プログラムの自己テスト
+        run: python3 -m unittest discover -s ai/claude
+
       - name: 金額の合計と上限
         run: python3 scripts/check_amounts.py
 

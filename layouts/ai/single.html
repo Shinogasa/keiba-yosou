@@ -1,0 +1,7 @@
+{{ define "main" }}
+<article class="prose">
+<h1>{{ .Title }}</h1>
+<p class="meta">AI が使っているファイルの原文です。やさしい説明は「<a href="{{ .Parent.RelPermalink }}">{{ .Parent.Title }}</a>」にあります。{{ with .Params.version }}<br>版：{{ . }}{{ end }}</p>
+{{ .Content }}
+</article>
+{{ end }}
